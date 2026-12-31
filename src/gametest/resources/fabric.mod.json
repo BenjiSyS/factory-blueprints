@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "factoryblueprints-test",
+  "version": "1.0.0",
+  "name": "Factory Blueprints test",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "benjisys.blueprints.BlueprintTest"
+    ]
+  },
+  "depends": {
+    "factoryblueprints": "*"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "factoryblueprints",
+  "version": "${version}",
+  "name": "Factory Blueprints",
+  "description": "Shows FactoryMC blueprint files in the world and checks what you placed. Client side only. Easy place (off by default) takes the machine you right click in your hand and places it.",
+  "authors": ["BenjiSyS"],
+  "license": "MIT",
+  "contact": {
+    "homepage": "https://github.com/BenjiSyS/factory-blueprints",
+    "sources": "https://github.com/BenjiSyS/factory-blueprints",
+    "issues": "https://github.com/BenjiSyS/factory-blueprints/issues"
+  },
+  "environment": "client",
+  "entrypoints": { "client": ["benjisys.blueprints.BlueprintMod"] },
+  "mixins": ["factoryblueprints.mixins.json"],
+  "depends": { "fabricloader": ">=0.20.0", "minecraft": "${minecraft}", "java": ">=${java}", "fabric-api": "*" }
+}

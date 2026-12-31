@@ -1,0 +1,7 @@
+.gradle/
+build/
+versions/*/build/
+jars/
+server/target/
+*.log
+tools/local.env

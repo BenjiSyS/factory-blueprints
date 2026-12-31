@@ -1,0 +1,9 @@
+{
+  "key.category.factoryblueprints.main": "Factory Blueprints",
+  "key.factoryblueprints.menu": "Open blueprint list",
+  "key.factoryblueprints.place": "Place blueprint here",
+  "key.factoryblueprints.rotate": "Rotate blueprint",
+  "key.factoryblueprints.hide": "Hide or show blueprints",
+  "key.factoryblueprints.floor_up": "Highlight the floor above",
+  "key.factoryblueprints.floor_down": "Highlight the floor below"
+}
