@@ -344,8 +344,6 @@ public final class BlueprintTest implements FabricClientGameTest {
         rightClick();
         is("too far: nothing is placed", air(b));
 
-        System.out.println("BLUEPRINT learned from the plain server: " + game.computeOnClient(mc -> mod.saved.learned.toString()));
-        is("the game's own guess teaches nothing", game.computeOnClient(mc -> mod.saved.learned.isEmpty()));
         // every kind in the blueprint, the hotbar full: it comes from the inventory and goes where another machine was
         for (String type : print(p).cells().stream().filter(q -> q.name() != null).map(q -> PackMap.type(q.name())).distinct().toList()) {
             Blueprint.Cell q = print(p).cells().stream().filter(k -> k.name() != null && PackMap.type(k.name()).equals(type)).findFirst().orElseThrow();
@@ -396,21 +394,75 @@ public final class BlueprintTest implements FabricClientGameTest {
             is("an empty hand: the nearer one is placed", !air(n) && air(f));
             world.getServer().runCommand("setblock " + n.getX() + " " + n.getY() + " " + n.getZ() + " air");
         }
+        // any conveyor will do, the fastest one you carry goes first
+        Blueprint.Cell belt = all.stream().filter(k -> PackMap.type(k.name()).equals("light_conveyor")).findFirst()
+                .orElseGet(() -> all.stream().filter(k -> PackMap.BELTS.indexOf(PackMap.type(k.name())) > 0).findFirst().orElseThrow());
+        BlockPos bp = at(p, belt.x(), belt.z(), 0);
+        System.out.println("BLUEPRINT planned belt: " + belt);
+        for (List<String> carried : List.of(List.of("Conveyor", "Lightspeed Conveyor", "Fast Conveyor"), List.of("Conveyor", "Fast Conveyor"), List.of("Conveyor"))) {
+            world.getServer().runCommand("clear @a");
+            for (int i = 0; i < carried.size(); i++) {
+                String name = carried.get(i);
+                net.minecraft.world.item.ItemStack icon = game.computeOnClient(mc -> mod.pack.icon(name, 1));
+                world.getServer().runCommand("item replace entity @a " + (i == 0 ? "hotbar.2" : "inventory." + i) + " with " + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(icon.getItem()) + "[custom_model_data={strings:[\"" + icon.get(net.minecraft.core.component.DataComponents.CUSTOM_MODEL_DATA).strings().get(0) + "\"]}] 2");
+            }
+            game.runOnClient(mc -> EasyPlace.select(mc.player.getInventory(), 7));
+            aim(world, bp, belt.dir());
+            game.waitTicks(12);
+            rightClick();
+            String best = carried.contains("Lightspeed Conveyor") ? "light_conveyor" : carried.contains("Fast Conveyor") ? "fast_conveyor" : "conveyor";
+            is(carried + ": takes " + best, holding() != null && holding().type().equals(best));
+            for (Blueprint.Cell k : all) if (PackMap.BELTS.contains(PackMap.type(k.name()))) world.getServer().runCommand("setblock " + (at(p, k.x(), k.z(), 0).getX()) + " " + bp.getY() + " " + at(p, k.x(), k.z(), 0).getZ() + " air");
+        }
         world.getServer().runCommand("clear @a");
-        give(world, "crusher_1", "grindstone", 1);
-
-        // what the server shows teaches how machines turn
-        aim(world, b, c.dir());
+        aim(world, bp, belt.dir());
         rightClick();
-        game.runOnClient(mc -> mc.level.setBlock(b, mod.pack.show("crusher", 2, (c.dir() + 2) & 3), 2 | 16));
-        game.waitTicks(70);
-        game.runOnClient(mc -> mc.level.setBlock(b, mod.pack.show("crusher", 2, (c.dir() + 1) & 3), 2 | 16));
-        game.waitTicks(20);
-        is("a kind like it follows, a generator does not", game.computeOnClient(mc -> mod.turn("press") == 2 && mod.turn("gold") == 0));
-        is("learned that it stands turned: " + game.computeOnClient(mc -> mod.saved.learned.toString()), game.computeOnClient(mc -> mod.saved.learned.getOrDefault("crusher", 0)) == 2);
-        world.getServer().runCommand("setblock " + b.getX() + " " + b.getY() + " " + b.getZ() + " air");
+        is("nothing with you: " + game.computeOnClient(mc -> EasyPlace.why), game.computeOnClient(mc -> EasyPlace.why).startsWith("You have no "));
+        game.runOnClient(mc -> mc.level.setBlock(bp, mod.pack.show("conveyor", 1, belt.dir()), 2 | 16));
+        game.waitTicks(60);
+        String slow = game.computeOnClient(mc -> String.valueOf(mod.overlays.get(p).describe(bp)));
+        is("a slower conveyor is fine: " + slow, slow.contains("Slower than planned: Conveyor") && !slow.contains("Wrong"));
+        game.runOnClient(mc -> mc.level.setBlock(bp, Blocks.AIR.defaultBlockState(), 2 | 16));
+        game.waitTicks(3);
+
         world.getServer().runCommand("clear @a");
-        game.runOnClient(mc -> { mod.saved.learned.clear(); mod.switchEasy(); mod.remove(p); mc.level.setBlock(b, Blocks.AIR.defaultBlockState(), 2 | 16); });
+
+        // only the items you pick are shown, and easy place leaves the others alone
+        String crusher = c.name(), star = "Star Generator";
+        long crushers = all.stream().filter(k -> k.name().equals(crusher)).count(), stars = all.stream().filter(k -> k.name().equals(star)).count();
+        java.util.function.IntSupplier drawn = () -> game.computeOnClient(mc -> { List<Ghosts.Ghost> l = new java.util.ArrayList<>(); mod.overlays.get(p).ghosts(l); return l.size(); });
+        int whole = drawn.getAsInt();
+        game.runOnClient(mc -> mod.showList(new MenuScreen(mod), p.file, p));
+        game.waitTicks(3);
+        game.takeScreenshot("19b-list-show-only");
+        click("Show only");
+        is("one click picks one item", p.only.size() == 1);
+        click("Show all");
+        is("show all", p.only.isEmpty());
+        game.runOnClient(mc -> { mod.showOnly(p, crusher); mc.setScreenAndShow(null); });
+        game.waitTicks(12);
+        is("only the crushers are drawn", drawn.getAsInt() == crushers);
+        game.runOnClient(mc -> mod.showOnly(p, star));
+        game.waitTicks(12);
+        is("two items are drawn", drawn.getAsInt() == crushers + stars);
+        world.getServer().runCommand("tp @a " + (p.x + 4.5) + " " + (p.y + 7) + " " + (p.z - 4) + " 0 50");
+        game.waitTicks(12);
+        game.takeScreenshot("19c-only-two-items");
+        game.runOnClient(mc -> mod.showList(new MenuScreen(mod), p.file, p));
+        game.waitTicks(3);
+        game.takeScreenshot("19d-list-two-picked");
+        game.runOnClient(mc -> { mod.showOnly(p, crusher); mc.setScreenAndShow(null); });
+        give(world, "crusher_1", "grindstone", 1);
+        aim(world, b, c.dir());
+        game.waitTicks(12);
+        rightClick();
+        is("a hidden machine is not placed", air(b));
+        is("saved", game.computeOnClient(mc -> Saved.load(FabricLoader.getInstance().getConfigDir().resolve("factory-blueprints.json")).placements.stream().anyMatch(q -> q.only.equals(java.util.Set.of(star)))));
+        game.runOnClient(mc -> mod.showOnly(p, null));
+        game.waitTicks(12);
+        is("everything is back", drawn.getAsInt() == whole);
+        world.getServer().runCommand("clear @a");
+        game.runOnClient(mc -> { mod.switchEasy(); mod.remove(p); });
         world.getServer().runCommand("gamemode spectator @a");
         game.waitTicks(5);
         System.out.println("BLUEPRINT easy place works");
@@ -504,7 +556,7 @@ public final class BlueprintTest implements FabricClientGameTest {
         is("floor 2", game.computeOnClient(mc -> mod.floor) == 1);
         is("the list is about floor 2", need() == machines + glass);
         List<Ghosts.Ghost> ghosts = game.computeOnClient(mc -> { List<Ghosts.Ghost> l = new java.util.ArrayList<>(); mod.overlays.get(p).ghosts(l); return l; });
-        is("only floor 2 is bright", ghosts.stream().allMatch(g -> (g.color() == Ghosts.BLUE) == (g.at().getY() == p.y + 4 || g.at().getY() == p.y + 3)) && ghosts.stream().filter(g -> g.color() == Ghosts.BLUE).count() == machines + glass);
+        is("only floor 2 is drawn", ghosts.size() == machines + glass && ghosts.stream().allMatch(g -> g.at().getY() == p.y + 4 || g.at().getY() == p.y + 3));
         is("two free blocks between a machine and the glass above", ghosts.stream().noneMatch(g -> g.at().getY() == p.y + 1 || g.at().getY() == p.y + 2));
         game.takeScreenshot("24-tower-floor-2");
 

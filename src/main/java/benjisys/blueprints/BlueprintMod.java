@@ -52,7 +52,7 @@ public final class BlueprintMod implements ClientModInitializer {
     private String packKey = "";
     private boolean hidden;
     private int ticks, quietUntil;
-    /** The highlighted floor, from 0. -1 is all of them. */
+    /** The only floor to show, from 0. -1 is all of them. */
     int floor = -1;
 
     private String floatingRead;
@@ -61,6 +61,8 @@ public final class BlueprintMod implements ClientModInitializer {
     private String placing;
     private Blueprint placingPrint;
     private int placingTurn;
+    /** What was picked to be shown of the blueprint that is being moved. */
+    private java.util.Set<String> placingOnly = new java.util.HashSet<>();
     private Overlay preview;
 
     @Override
@@ -176,7 +178,7 @@ public final class BlueprintMod implements ClientModInitializer {
         }
         Saved.Placement p = new Saved.Placement();
         p.server = server(mc); p.dimension = dimension(level); p.file = placing;
-        p.x = at.getX(); p.y = at.getY(); p.z = at.getZ(); p.turn = placingTurn;
+        p.x = at.getX(); p.y = at.getY(); p.z = at.getZ(); p.turn = placingTurn; p.only = placingOnly;
         if (placing.equals(saved.floating)) {
             saved.floating = null;
             p.floating = true;
@@ -197,6 +199,7 @@ public final class BlueprintMod implements ClientModInitializer {
                 overlays.put(p, o);
             }
             o.floor = floor;
+            o.only = p.only;
             o.hidden = hidden;
             o.lastPercent = saved.showLast ? saved.lastPercent : 0;
             o.update(mc.player.getEyePosition());
@@ -267,7 +270,7 @@ public final class BlueprintMod implements ClientModInitializer {
         Blueprint print = read(file, true);
         if (print == null) return;
         stopPlacing();
-        placing = file; placingPrint = print; placingTurn = turn;
+        placing = file; placingPrint = print; placingTurn = turn; placingOnly = new java.util.HashSet<>();
         hidden = false;
     }
 
@@ -275,6 +278,7 @@ public final class BlueprintMod implements ClientModInitializer {
         if (read(p.file, true) == null) return;
         remove(p);
         startPlacing(p.file, p.turn);
+        placingOnly = p.only;
     }
 
     /** Turns a placed blueprint a quarter around its corner. */
@@ -283,6 +287,13 @@ public final class BlueprintMod implements ClientModInitializer {
         saved.save(saveFile);
         Overlay o = overlays.remove(p);
         if (o != null) o.remove();
+    }
+
+    /** Shows only this item of a placed blueprint, together with others picked before. Again takes it back, null shows everything. */
+    void showOnly(Saved.Placement p, String name) {
+        if (name == null) p.only.clear();
+        else if (!p.only.remove(name)) p.only.add(name);
+        saved.save(saveFile);
     }
 
     void showList(MenuScreen menu, String file, Saved.Placement placed) {
@@ -320,23 +331,6 @@ public final class BlueprintMod implements ClientModInitializer {
         for (Overlay o : overlays.values()) if (o.in(Minecraft.getInstance().level)) o.targets(from, to, beside, out);
         out.sort(java.util.Comparator.comparingDouble(Overlay.Target::distance));
         return out;
-    }
-
-    /** Quarters this kind stands turned from the way you look. A kind you never placed does what most others like it do. */
-    int turn(String type) {
-        Integer known = saved.learned.get(type);
-        if (known != null) return known;
-        int[] n = new int[4];
-        saved.learned.forEach((k, v) -> { if (pack.generator(k) == pack.generator(type)) n[v & 3]++; });
-        int best = 0;
-        for (int i = 1; i < 4; i++) if (n[i] > n[best]) best = i;
-        return PackMap.BELTS.contains(type) ? 0 : best;
-    }
-
-    void learn(String type, int turn) {
-        if (Integer.valueOf(turn).equals(saved.learned.get(type))) return;
-        saved.learned.put(type, turn);
-        saved.save(saveFile);
     }
 
     /** The machines you carry. */
@@ -387,7 +381,9 @@ public final class BlueprintMod implements ClientModInitializer {
         if (floatingPrint == null) floating.hide();
         else {
             int only = floor < floatingPrint.floors() && floatingPrint.floors() > 1 ? floor : -1;
-            floating.show(ShoppingList.lines(floatingPrint, overlays.get(p), bag(), only), pack, only);
+            List<ShoppingList.Line> lines = ShoppingList.lines(floatingPrint, overlays.get(p), bag(), only);
+            if (p != null && !p.only.isEmpty()) lines = lines.stream().filter(l -> p.only.contains(l.cell().name())).toList();
+            floating.show(lines, pack, only);
         }
     }
 

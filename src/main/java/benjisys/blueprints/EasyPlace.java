@@ -12,7 +12,6 @@ import net.minecraft.world.inventory.ContainerInput;
 //?} else {
 /*import net.minecraft.world.inventory.ClickType;
 *///?}
-import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -20,17 +19,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Right click on a ghost: takes that machine in the hand and lets the game place it there. One click, one block, normal reach. */
 public final class EasyPlace {
-    private static final class Placed {
-        final BlockPos at;
-        final String type;
-        final int look, tick;
-        /** The way the server's machine faces, -1 until it is there, and since when. */
-        int dir = -1, since;
-        /** What the game itself put there before the server answered. */
-        BlockState guess;
-
-        Placed(BlockPos at, String type, int look, int tick) { this.at = at; this.type = type; this.look = look; this.tick = tick; }
-    }
+    private record Placed(BlockPos at, int tick) {}
 
     private static BlueprintMod mod;
     private static final List<Placed> recent = new ArrayList<>();
@@ -53,12 +42,12 @@ public final class EasyPlace {
         if (line.isEmpty()) return false;
         Overlay.Target t = pick(line, player);
         // The server needs a moment to show the machine. Do not place a second one meanwhile.
-        if (recent.stream().anyMatch(p -> p.at.equals(t.at()) && ticks - p.tick < 10)) return true;
+        if (recent.stream().anyMatch(p -> p.at.equals(t.at()))) return true;
 
         int slot = find(player.getInventory(), t);
-        if (slot < 0) return no("You have no " + t.name() + " with you");
+        if (slot < 0) return no("You have no " + (PackMap.BELTS.contains(t.type()) ? "conveyor" : t.name()) + " with you");
         int look = look(player);
-        int face = t.dir() < 0 ? look : face(t);
+        int face = t.dir() < 0 ? look : t.dir();
         if (look != face) return no("Face " + Overlay.SIDES[face] + " to place this " + t.name());
 
         if (inside(player, t)) return no("Step back, you are standing where this " + t.name() + " goes");
@@ -75,8 +64,7 @@ public final class EasyPlace {
         hold(mc, player, slot);
         taken = selected(player.getInventory());
         mc.hitResult = on;
-        recent.removeIf(p -> p.at.equals(t.at()));
-        recent.add(new Placed(t.at(), t.type(), look, ticks));
+        recent.add(new Placed(t.at(), ticks));
         return false;
     }
 
@@ -84,14 +72,11 @@ public final class EasyPlace {
     private static Overlay.Target pick(List<Overlay.Target> line, LocalPlayer player) {
         Inventory bag = player.getInventory();
         PackMap.Item hand = selected(bag) == taken ? null : PackMap.item(bag.getItem(selected(bag)));
-        List<Overlay.Target> mine = hand == null ? List.of() : line.stream().filter(t -> t.type().equals(hand.type())).toList();
+        List<Overlay.Target> mine = hand == null ? List.of() : line.stream().filter(t -> PackMap.fits(t.type(), hand.type())).toList();
         if (mine.isEmpty()) mine = line.stream().filter(t -> find(bag, t) >= 0).toList();
         if (mine.isEmpty()) return line.get(0);
-        return mine.stream().filter(t -> (t.dir() < 0 || face(t) == look(player)) && !inside(player, t)).findFirst().orElse(mine.get(0));
+        return mine.stream().filter(t -> (t.dir() < 0 || t.dir() == look(player)) && !inside(player, t)).findFirst().orElse(mine.get(0));
     }
-
-    /** The way to look so the machine ends up as planned. */
-    private static int face(Overlay.Target t) { return (t.dir() - mod.turn(t.type())) & 3; }
 
     private static boolean inside(LocalPlayer player, Overlay.Target t) { return player.getBoundingBox().intersects(new AABB(t.at())); }
 
@@ -104,13 +89,13 @@ public final class EasyPlace {
         return true;
     }
 
-    /** The slot with this machine, the level closest to the planned one first. */
+    /** The slot with this machine, the level closest to the planned one first. For a conveyor the fastest one you carry. */
     private static int find(Inventory bag, Overlay.Target t) {
         int best = -1, off = Integer.MAX_VALUE;
         for (int i = 0; i < Inventory.INVENTORY_SIZE; i++) {
             PackMap.Item m = PackMap.item(bag.getItem(i));
-            if (m == null || !m.type().equals(t.type())) continue;
-            int d = Math.abs(m.mk() - t.mk());
+            if (m == null || !PackMap.fits(t.type(), m.type())) continue;
+            int d = PackMap.BELTS.contains(m.type()) ? -PackMap.BELTS.indexOf(m.type()) : Math.abs(m.mk() - t.mk());
             if (d < off) { best = i; off = d; }
         }
         return best;
@@ -152,28 +137,12 @@ public final class EasyPlace {
         *///?}
     }
 
+    /** The way you look. The server puts every machine down facing that way. */
     private static int look(LocalPlayer player) { return (player.getDirection().get2DDataValue() + 2) & 3; }
 
-    /**
-     * The server does not say which way a machine ends up when you place it, so the first one of each kind teaches it:
-     * how many quarters the machine stands turned from the way you looked.
-     */
     static void tick(Minecraft mc) {
         ticks++;
         if (mc.player != null && selected(mc.player.getInventory()) != taken) taken = -1;
-        recent.removeIf(p -> {
-            int age = ticks - p.tick;
-            BlockState now = mc.level == null ? null : mc.level.getBlockState(p.at);
-            if (p.guess == null) p.guess = now;
-            PackMap.Machine m = now == null ? null : mod.pack.at(now);
-            // A slow server may need seconds to replace the game's own guess.
-            if (m == null || !m.type().equals(p.type)) return age > 200;
-            if (PackMap.BELTS.contains(p.type) || mod.pack.directions(m.type(), m.mk()) < 4) return age > 10;
-            if (m.dir() != p.dir) { p.dir = m.dir(); p.since = ticks; }
-            // Learned right away, before you can turn the machine by hand. The guess can look like a machine too: only believe it when it stays.
-            if (ticks - p.since < (now.equals(p.guess) ? 60 : 4)) return false;
-            mod.learn(p.type, (p.dir - p.look) & 3);
-            return age > 10;
-        });
+        recent.removeIf(p -> ticks - p.tick >= 10);
     }
 }

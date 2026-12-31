@@ -54,7 +54,11 @@ final class ShoppingList extends SteelScreen {
 
     @Override
     public void tick() {
-        if (++ticks % 10 == 0) count();
+        if (++ticks % 10 != 0) return;
+        List<String> before = lines.stream().map(Line::name).toList();
+        count();
+        // The buttons go along when a line moves.
+        if (placed != null && !before.equals(lines.stream().map(Line::name).toList())) refresh();
     }
 
     /** bag: what you carry, type to amount per level, see PackMap.bag. */
@@ -71,6 +75,9 @@ final class ShoppingList extends SteelScreen {
         // First the items with the right level, then whatever lower level is left for the empty places.
         for (Blueprint.Cell c : want) if (level.getOrDefault(c, 0) < c.mk()) take(spare.get(PackMap.type(c.name())), c, level, c.mk(), 1);
         for (Blueprint.Cell c : want) if (!level.containsKey(c)) take(spare.get(PackMap.type(c.name())), c, level, c.mk() - 1, -1);
+        // Any conveyor will do, see EasyPlace.
+        for (Blueprint.Cell c : want) if (PackMap.BELTS.contains(PackMap.type(c.name())))
+            for (int i = PackMap.BELTS.size() - 1; i >= 0 && !level.containsKey(c); i--) take(spare.get(PackMap.BELTS.get(i)), c, level, 1, -1);
         Map<String, Double> rest = new HashMap<>();
         Map<String, int[]> counts = new LinkedHashMap<>();
         Map<String, Blueprint.Cell> sample = new LinkedHashMap<>();
@@ -128,14 +135,21 @@ final class ShoppingList extends SteelScreen {
     String note() { return "Nothing to buy"; }
 
     @Override
-    void buildRow(int row, int x, int y, int w) {}
+    void buildRow(int row, int x, int y, int w) {
+        if (placed == null) return;
+        String name = lines.get(row).cell.name();
+        boolean on = placed.only.contains(name);
+        plate(on ? "Shown" : placed.only.isEmpty() ? "Show only" : "Show too", on ? "button_green" : "button", x + w - 61, y + 2, 59, 15, () -> { mod.showOnly(placed, name); refresh(); });
+    }
 
     @Override
     void paintRow(Draw d, int i, int x, int y, int w) {
         Line l = lines.get(i);
         boolean done = l.done();
-        int color = done ? 0x7CF089 : WHITE, c1 = x + w * 52 / 100, c2 = x + w * 74 / 100;
+        int color = done ? 0x7CF089 : WHITE;
         d.sprite("card", x, y, w, 19);
+        if (placed != null) w -= 61;
+        int c1 = x + w * 50 / 100, c2 = x + w * 69 / 100;
         d.item(pack.icon(l.cell.name(), l.cell.mk()), x + 5, y + 1);
         d.text(l.name, x + 25, y + 6, c1 - x - 28, color);
         d.text(l.got + " of " + l.need, c1, y + 6, c2 - c1 - 3, color);
@@ -147,13 +161,18 @@ final class ShoppingList extends SteelScreen {
         boolean on = mod.floats(file, placed);
         plate(on ? "Stop float" : "Float", on ? "button_red" : "button_green", x + w - 72, footY, 62, 20, () -> { mod.setFloat(on ? null : file, placed); refresh(); });
         plate("Back", "button", x + w - 122, footY, 46, 20, this::onClose);
+        if (some()) plate("Show all", "button_green", x + w - 180, footY, 54, 20, () -> { mod.showOnly(placed, null); refresh(); });
     }
+
+    /** Only some items of this blueprint are shown in the world. */
+    private boolean some() { return placed != null && !placed.only.isEmpty(); }
 
     @Override
     void paintFoot(Draw d) {
+        int room = w - (some() ? 200 : 142);
         double all = lines.stream().mapToDouble(l -> l.price * l.need).sum(), rest = lines.stream().mapToDouble(l -> l.rest).sum();
-        d.text("Total " + money(all) + "   left to buy " + money(rest), x + 14, problems.isEmpty() ? footY + 6 : footY + 1, w - 142, GOLD);
-        d.text(problems, x + 14, footY + 12, w - 142, WHITE);
+        d.text("Total " + money(all) + "   left to buy " + money(rest), x + 14, problems.isEmpty() ? footY + 6 : footY + 1, room, GOLD);
+        d.text(problems, x + 14, footY + 12, room, WHITE);
     }
 
     @Override

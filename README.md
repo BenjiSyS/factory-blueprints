@@ -49,11 +49,12 @@ All keys can be changed in Controls.
 
   ![Shopping list with prices](docs/shopping-list.png)
 
+- **Show only.** In the list of a placed blueprint, click **Show only** next to one or more items. Everything else is hidden until you click **Show all**.
 - **Show last.** When only a few machines are left they glow through walls, with the distance to each one.
 
   ![The last machines glow red, with a list in the corner](docs/show-last.png)
 
-- **Easy place.** Right click a see-through machine and the mod takes it from your inventory and places it. One click, one block. This is off until you turn it on in the menu. It is the only part that does something on the server for you, so check the server's rules before you use it.
+- **Easy place.** Right click a see-through machine and the mod takes it from your inventory and places it. One click, one block. Any conveyor will do for a conveyor, and the fastest one you carry goes first. This is off until you turn it on in the menu. It is the only part that does something on the server for you, so check the server's rules before you use it.
 - **Towers.** Blueprints with more floors get a layer of glass under each floor to stand on.
 
   ![A tower blueprint with four floors](docs/tower.png)
@@ -75,7 +76,6 @@ That is all.
 - This is a fan project. It is not made by FactoryMC or Mojang.
 - Prices are for base machines and can be out of date after a server update.
 - Machine levels in a blueprint are ignored. Any level you place counts as right.
-- The mod learns which way machines turn from the first one you place, so check that one.
 
 ---
 

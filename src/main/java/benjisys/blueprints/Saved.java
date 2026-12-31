@@ -9,9 +9,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
+import java.util.Set;
 
 /** What stays after you leave: where each blueprint stands on each server. */
 final class Saved {
@@ -20,6 +20,8 @@ final class Saved {
         int x, y, z, turn;
         /** Its shopping list floats on the screen. */
         boolean floating;
+        /** Names of the only items to show. Empty is everything. */
+        Set<String> only = new HashSet<>();
     }
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -32,8 +34,6 @@ final class Saved {
     /** Show what is left once this few percent of a blueprint are left. */
     boolean showLast = true;
     int lastPercent = 10;
-    /** Quarters a machine stands turned from the way you looked when placing it, learned per kind. */
-    Map<String, Integer> learned = new HashMap<>();
     /** A file that is not placed yet whose list floats on the screen, or null. */
     String floating;
     List<Placement> placements = new ArrayList<>();
@@ -44,7 +44,7 @@ final class Saved {
             Saved s = GSON.fromJson(Files.readString(file), Saved.class);
             if (s != null && s.placements != null) {
                 s.placements.removeIf(p -> p == null || p.server == null || p.dimension == null || p.file == null);
-                if (s.learned == null) s.learned = new HashMap<>();
+                s.placements.forEach(p -> { if (p.only == null) p.only = new HashSet<>(); });
                 s.lastPercent = Math.clamp(s.lastPercent, 1, 100);
                 s.floorGap = Math.clamp(s.floorGap, MIN_GAP, 10);
                 return s;

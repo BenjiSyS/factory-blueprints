@@ -39,7 +39,7 @@ final class MenuScreen extends SteelScreen {
             List<ShoppingList.Line> lines = ShoppingList.lines(print, mod.overlays.get(p), java.util.Map.of());
             int need = lines.stream().mapToInt(ShoppingList.Line::need).sum(), done = lines.stream().mapToInt(ShoppingList.Line::placed).sum();
             Blueprint.Cell first = lines.get(0).cell();
-            return new Row(file, p, print, null, mod.pack.icon(first.name(), first.mk()), p != null ? done + " of " + need + " built"
+            return new Row(file, p, print, null, mod.pack.icon(first.name(), first.mk()), p != null ? done + " of " + need + " built" + (p.only.isEmpty() ? "" : ", some hidden")
                     : need + " blocks, " + ShoppingList.money(lines.stream().mapToDouble(l -> l.price() * l.need()).sum()));
         } catch (IOException e) {
             return new Row(file, p, null, e instanceof java.nio.file.NoSuchFileException ? "the file is gone" : e.getMessage(), null, "");

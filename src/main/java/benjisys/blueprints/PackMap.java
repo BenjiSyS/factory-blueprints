@@ -42,6 +42,10 @@ final class PackMap {
     static final String GLASS = "glass";
 
     static final List<String> BELTS = List.of("conveyor", "fast_conveyor", "express_conveyor", "hyper_conveyor", "warp_conveyor", "light_conveyor");
+
+    /** Whether a machine of this type may stand where that one is planned: any conveyor does for a conveyor. */
+    static boolean fits(String planned, String type) { return type.equals(planned) || BELTS.contains(planned) && BELTS.contains(type); }
+
     private static final Map<String, String> NAMES = Map.ofEntries(
             Map.entry("Netherite Generator", "debris"), Map.entry("Smelter", "furnace"), Map.entry("Alloy Furnace", "alloyer"),
             Map.entry("Gem Cutter", "cutter"), Map.entry("Mega Builder", "mega"), Map.entry("Particle Collider", "collider"),
@@ -106,8 +110,6 @@ final class PackMap {
     boolean plain(String siteName, int mk, BlockState state) {
         return icon(siteName, mk).getItem() instanceof BlockItem b && state.is(b.getBlock());
     }
-
-    boolean generator(String type) { return icons.containsKey("gen_" + type); }
 
     /** Which machine this item is, or null. */
     static Item item(ItemStack s) {

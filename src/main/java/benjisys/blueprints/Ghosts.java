@@ -34,7 +34,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
 /**
- * Draws the machines that are still to be placed: real size, see-through and slightly blue, red for the last ones, or very faint on the floors you are not working on.
+ * Draws the machines that are still to be placed: real size, see-through and slightly blue, or red for the last ones.
  * Also draws the thin frames around mistakes and the last ones.
  */
 public final class Ghosts {
@@ -45,7 +45,7 @@ public final class Ghosts {
 
     private interface Out { void draw(RenderType type, BiConsumer<PoseStack.Pose, VertexConsumer> how); }
 
-    static final int BLUE = 0x60B4DCFF, RED = 0xB0FF4038, FAINT = 0x24B4DCFF;
+    static final int BLUE = 0x60B4DCFF, RED = 0xB0FF4038;
     private static final int FULL_LIGHT = 0xF000F0;
     private static final double RANGE = 72;
     private static final BlockState WHITE = BuiltInRegistries.BLOCK.getValue(Identifier.withDefaultNamespace("white_concrete")).defaultBlockState();

@@ -3,8 +3,10 @@ package benjisys.blueprints;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -45,7 +47,7 @@ final class Overlay {
         boolean hidden;
         /** Drawn as one of the last ones. */
         boolean last;
-        /** On another floor than the highlighted one. */
+        /** On another floor than the chosen one or not one of the chosen items, so not drawn. */
         boolean faded;
         /** Level of the right machine standing here, 0 when there is none. */
         int level;
@@ -73,8 +75,10 @@ final class Overlay {
     private BlockPos origin;
     /** At this many percent left or less, what is left glows red through everything. 0 is never. */
     int lastPercent;
-    /** The highlighted floor, from 0. -1 is all of them. */
+    /** The only floor to show, from 0. -1 is all of them. */
     int floor = -1;
+    /** Names of the only items to show. Empty is everything. */
+    Set<String> only = new HashSet<>();
     /** Still compares, but draws nothing. */
     boolean hidden;
     private int ticks;
@@ -150,9 +154,8 @@ final class Overlay {
         if (s.glass()) return Status.RIGHT;
         PackMap.Machine m = pack.at(state);
         if (m == null) return pack.directions(s.type, s.cell.mk()) == 0 ? Status.CHECK_DIRECTION : Status.IN_THE_WAY;
-        int want = PackMap.BELTS.indexOf(s.type), have = PackMap.BELTS.indexOf(m.type());
-        // A faster conveyor than planned is fine. "belt" is a stopped conveyor of any speed.
-        boolean same = m.type().equals(s.type) || want >= 0 && (have >= want || m.type().equals("belt"));
+        // "belt" is a stopped conveyor of any speed.
+        boolean same = PackMap.fits(s.type, m.type()) || PackMap.BELTS.contains(s.type) && m.type().equals("belt");
         if (!same) return Status.IN_THE_WAY;
         if (!hasDirection(s)) return s.type.equals("splitter") ? Status.CHECK_DIRECTION : Status.RIGHT;
         int known = pack.directions(m.type(), m.mk());
@@ -165,10 +168,10 @@ final class Overlay {
         return switch (s.type) { case "seller", "booster", "lift", "dropper", "splitter", PackMap.GLASS -> false; default -> true; };
     }
 
-    private boolean faded(Spot s) { return floor >= 0 && floor < print.floors() && s.cell.floor() != floor; }
+    private boolean faded(Spot s) { return floor >= 0 && floor < print.floors() && s.cell.floor() != floor || !only.isEmpty() && !only.contains(s.cell.name()); }
 
     private void draw(Spot s) {
-        if (hidden || s.faded && s.status != Status.MISSING) return;
+        if (hidden || s.faded) return;
         if (s.status == Status.EMPTY) {
             add(s, Marker.flat(level, "×", GREY, 2, 0), new Vec3(0, 0.04, 0));
             return;
@@ -179,8 +182,7 @@ final class Overlay {
             top = Math.max(0.55f, pack.height(s.type, s.cell.mk()));
             if (s.status == Status.MISSING) {
                 BlockState ghost = pack.show(s.type, s.cell.mk(), s.dir);
-                s.ghost = new Ghosts.Ghost(ghost == null ? glass("yellow") : ghost, pos(s), s.faded ? Ghosts.FAINT : s.last ? Ghosts.RED : Ghosts.BLUE);
-                if (s.faded) return;
+                s.ghost = new Ghosts.Ghost(ghost == null ? glass("yellow") : ghost, pos(s), s.last ? Ghosts.RED : Ghosts.BLUE);
                 if (s.last) s.frame = new Ghosts.Frame(pos(s), top, RED, true);
             }
         }
@@ -211,6 +213,13 @@ final class Overlay {
 
     private static boolean low(Spot s) { return s.level > 0 && s.level < s.cell.mk(); }
 
+    /** A conveyor that works here but is slower than the planned one. */
+    private boolean slow(Spot s) {
+        PackMap.Machine m = s.here == null ? null : pack.at(s.here);
+        int have = m == null ? -1 : PackMap.BELTS.indexOf(m.type());
+        return have >= 0 && have < PackMap.BELTS.indexOf(s.type);
+    }
+
     private static int color(Spot s) {
         if (s.last && s.status == Status.MISSING) return RED;
         return switch (s.status) {
@@ -239,6 +248,7 @@ final class Overlay {
         if (s.type == null) return "Leave empty\nRemove " + name(s.here);
         String name = s.cell.name() + (s.cell.mk() > 1 ? " Mk" + s.cell.mk() : "") + (s.cell.recipe().isEmpty() ? "" : "\n" + s.cell.recipe());
         if (low(s)) name = "Upgrade from Mk" + s.level + "\n" + name;
+        if (slow(s)) name += "\nSlower than planned: " + name(s.here);
         return switch (s.status) {
             case WRONG_DIRECTION -> "Turn to " + SIDES[s.dir] + "\n" + name;
             case IN_THE_WAY -> "Wrong block: " + name(s.here) + "\nNeeds " + name;
@@ -250,7 +260,7 @@ final class Overlay {
     /** One line about the cell at this block, or null when it is not part of the blueprint. */
     String describe(BlockPos at) {
         for (Spot s : spots) {
-            if (!pos(s).equals(at) || s.status == null || s.faded || s.glass() || s.status == Status.EMPTY || s.status == Status.RIGHT && !low(s)) continue;
+            if (!pos(s).equals(at) || s.status == null || s.faded || s.glass() || s.status == Status.EMPTY || s.status == Status.RIGHT && !low(s) && !slow(s)) continue;
             return label(s).replace("\n", " | ") + (s.type != null && hasDirection(s) ? " | pushes " + SIDES[s.dir] : "");
         }
         return null;
