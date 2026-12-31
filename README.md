@@ -22,6 +22,10 @@ Works on 1.21.4 to 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1.
 4. Click **Place**, look at the ground where the corner should be, turn it with **F9**, and press **F8**.
 5. Build what you see.
 
+![Left side built, right side still see-through](docs/half-built.png)
+
+![The F7 menu](docs/menu.png)
+
 | Key | What it does |
 | --- | --- |
 | F7 | Open the menu |
@@ -42,9 +46,18 @@ All keys can be changed in Controls.
 ## The extras
 
 - **Shopping list.** What you need, what it costs and what you already carry. Click **Float** to keep it on your screen. It works before you place anything.
+
+  ![Shopping list with prices](docs/shopping-list.png)
+
 - **Show last.** When only a few machines are left they glow through walls, with the distance to each one.
+
+  ![The last machines glow red, with a list in the corner](docs/show-last.png)
+
 - **Easy place.** Right click a see-through machine and the mod takes it from your inventory and places it. One click, one block. This is off until you turn it on in the menu. It is the only part that does something on the server for you, so check the server's rules before you use it.
 - **Towers.** Blueprints with more floors get a layer of glass under each floor to stand on.
+
+  ![A tower blueprint with four floors](docs/tower.png)
+
 
 ## Something wrong, or an idea?
 
