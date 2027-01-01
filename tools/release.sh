@@ -17,10 +17,10 @@ gh release view "v$version" > /dev/null 2>&1 && stop "v$version is already out"
 title="$(sed -n "s/^## \($version - .*\)/\1/p" CHANGELOG.md | tr -d '\r')"
 [ -n "$title" ] || stop "No '## $version - ...' in CHANGELOG.md"
 awk -v v="## $version - " 'index($0, v) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > build/notes.md
-printf '\n**Which file?** Take the one that ends with your Minecraft version, or use the [download page](https://benjisys.github.io/factory-blueprints/). You also need [Fabric API](https://modrinth.com/mod/fabric-api).\n' >> build/notes.md
+printf '\n**Which file?** Take the one that ends with your Minecraft version, or use the [download page](https://benjisys.github.io). You also need [Fabric API](https://modrinth.com/mod/fabric-api).\n' >> build/notes.md
 rm -f jars/*.jar
 ./gradlew collect --console=plain -q
 [ "$(ls jars/factory-blueprints-"$version"+*.jar | wc -l)" = "$count" ] || stop "Not $count jars in jars/"
 git push origin HEAD:main
 gh release create "v$version" jars/*.jar --target "$(git rev-parse HEAD)" --title "$title" --notes-file build/notes.md --latest
-gh workflow run site.yml --ref main # puts the new version on the download page
+gh workflow run site.yml -R BenjiSyS/benjisys.github.io --ref main # puts the new version on the download page

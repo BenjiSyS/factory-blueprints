@@ -4,14 +4,14 @@ A Fabric mod for people who play FactoryMC. Drop a blueprint file into the game,
 
 It only runs on your side. The server does not need it.
 
-**[Download it here](https://benjisys.github.io/factory-blueprints/)**, every version on one page.
+**[Download it here](https://benjisys.github.io)**, every version on one page.
 
 ![Building with a blueprint](docs/building.png)
 
 ## Install
 
 1. Install [Fabric Loader](https://fabricmc.net/use/installer/) and put [Fabric API](https://modrinth.com/mod/fabric-api) in your `mods` folder.
-2. Open the [download page](https://benjisys.github.io/factory-blueprints/) and click your Minecraft version. You need **one** file.
+2. Open the [download page](https://benjisys.github.io) and click your Minecraft version. You need **one** file.
 3. Put it in your `mods` folder. Delete the older Factory Blueprints file if there is one.
 
 Works on 1.21.4 to 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1.
@@ -113,7 +113,7 @@ One source for 15 Minecraft versions, with [Stonecutter](https://stonecutter.kik
 
 **The report program.** `server/` listens on `127.0.0.1` only and appends to one text file. This is the first version. The one that runs now also shows the reports on a public page and is not in this repository. It checks every field, limits the size and allows 5 reports an hour per sender and 60 in total. The sender's address is only used for that count, in memory. `cargo test` runs its tests, `blueprint-reports.service` is the locked-down systemd service. Player names in reports are what the sender says, nothing proves them.
 
-**Download page.** `site/build.py` makes it from the releases and `CHANGELOG.md`. `tools/release.sh` starts it on GitHub after every release.
+**Download page.** It lives in its own repository, [benjisys.github.io](https://github.com/BenjiSyS/benjisys.github.io). `tools/release.sh` rebuilds it after every release.
 
 **Release.** Raise `mod.version`, write the changes in `CHANGELOG.md`, run `tools/test-all.sh`, commit, run `tools/release.sh`.
 

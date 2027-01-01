@@ -20,18 +20,35 @@ def number(version):
     return tuple(int(part) for part in version.split("."))
 
 
+def inline(text):
+    """The Markdown that CHANGELOG.md uses inside a line: links, bare links, bold and code."""
+    text = escape(text, quote=False)
+    text = re.sub(r"\[([^]]+)\]\((https://[^)\s\"]+)\)", r'<a href="\2">\1</a>', text)
+    text = re.sub(r'(?<!")(https://[^\s,<\"]+[^\s,<.\"])', r'<a href="\1">\1</a>', text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+    return re.sub(r"`(.+?)`", r"<code>\1</code>", text)
+
+
 def changes(changelog, version):
-    """The bold first words of every point of one version."""
+    """The whole part of one version as HTML."""
     part = re.search(rf"^## {re.escape(version)} - .+?$(.*?)(?=^## |\Z)", changelog, re.M | re.S)
-    if not part:
-        return []
-    texts, kind = [], ""
-    for heading, point in re.findall(r"^(?:\*\*(\w+)\*\*\s*$|- \*\*(.+?)\*\*)", part[1], re.M):
-        kind = heading or kind
+    html, in_list = [], False
+    for line in part[1].split("\n") if part else []:
+        line = line.strip()
+        if not line:
+            continue
+        point = line.startswith("- ")
+        if point != in_list:
+            html.append("<ul>" if point else "</ul>")
+            in_list = point
+        heading = re.fullmatch(r"\*\*([^*]+)\*\*", line)
         if point:
-            text = re.sub(r"\[(.+?)\]\(.+?\)", r"\1", point).rstrip(".")
-            texts.append(f"Fixed: {text}" if kind == "Fixed" else text)
-    return texts
+            html.append(f"<li>{inline(line[2:])}</li>")
+        elif heading:
+            html.append(f"<h3>{escape(heading[1])}</h3>")
+        else:
+            html.append(f"<p>{inline(line)}</p>")
+    return "\n".join(html + ["</ul>"] * in_list)
 
 
 def files(release):
@@ -51,10 +68,6 @@ def links(jars):
     return f'<div class="files">\n<p>Minecraft</p>\n<ul>\n{items}\n</ul>\n</div>'
 
 
-def points(texts):
-    return "".join(f"<li>{escape(t)}</li>" for t in texts)
-
-
 def build(pages, changelog):
     releases = [r for page in pages for r in page if not r["draft"] and not r["prerelease"] and files(r)]
     releases.sort(key=lambda r: number(r["tag_name"].lstrip("v")), reverse=True)
@@ -65,9 +78,8 @@ def build(pages, changelog):
         version = release["tag_name"].lstrip("v")
         day = datetime.fromisoformat(release["published_at"].replace("Z", "+00:00"))
         date = f"{day.day} {day:%B %Y}"
-        texts = changes(changelog, version)
+        new = changes(changelog, version)
         jars = files(release)
-        new = f"<h3>New in {version}</h3>\n<ul>{points(texts)}</ul>" if texts else ""
         if not parts:
             latest = jars[0]
             parts.append(f"""<section class="release" id="latest">
