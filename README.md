@@ -16,7 +16,7 @@ Works on 1.21.4 to 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1.
 
 ## Your first blueprint
 
-1. Make or open a blueprint in Factory Studio on the [Zenukiz Industries](https://zenukiz-industries.netlify.app/studio/) fan site, or use the factory builder of the [FactoryMC wiki](https://factorymc-wiki.netlify.app/#factory), and export it as a `.json` file.
+1. Make or open a blueprint in Factory Studio on the [Zenukiz Industries](https://zenukiz.github.io/) fan site, or use the factory builder of the [FactoryMC wiki](https://factorymc-wiki.netlify.app/#factory), and export it as a `.json` file.
 2. Join FactoryMC and accept its resource pack. The mod needs the pack to know what the machines look like.
 3. Press **F7** and drag the `.json` file onto the game window.
 4. Click **Place**, look at the ground where the corner should be, turn it with **F9**, and press **F8**.
