@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.5.3 - Hear when your report is done
+
+**New**
+- **A message when your report is done.** Send a bug or an idea with the **Bug / feature** button. When it is fixed or turned down, the chat tells you the next time you join a world or server.
+
+**Better**
+- **The report window says that reports are public.** Everybody can read them at https://blueprints.benjiserver.com, with your player name and the mod version.
+
 ## 1.5.2 - Files from the FactoryMC wiki
 
 **New**

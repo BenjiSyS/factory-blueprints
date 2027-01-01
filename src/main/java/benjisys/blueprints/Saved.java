@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -37,6 +38,8 @@ final class Saved {
     /** A file that is not placed yet whose list floats on the screen, or null. */
     String floating;
     List<Placement> placements = new ArrayList<>();
+    /** Numbers of the reports sent from here that are not finished yet. */
+    Set<Long> reports = new LinkedHashSet<>();
 
     static Saved load(Path file) {
         if (!Files.exists(file)) return new Saved();
@@ -45,6 +48,8 @@ final class Saved {
             if (s != null && s.placements != null) {
                 s.placements.removeIf(p -> p == null || p.server == null || p.dimension == null || p.file == null);
                 s.placements.forEach(p -> { if (p.only == null) p.only = new HashSet<>(); });
+                if (s.reports == null) s.reports = new LinkedHashSet<>();
+                s.reports.remove(null);
                 s.lastPercent = Math.clamp(s.lastPercent, 1, 100);
                 s.floorGap = Math.clamp(s.floorGap, MIN_GAP, 10);
                 return s;

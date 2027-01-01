@@ -71,7 +71,7 @@ final class ReportScreen extends SteelScreen {
     void paintFoot(Draw d) {
         d.text(idea ? "What should the mod be able to do?" : "What went wrong, and what did you do just before?", listX + 10, listY + 7, listW - 20, GOLD);
         d.fill(listX + 6, listY + 18, listW - 20, listH - 38, 0x90081830);
-        String along = "Sent with it: " + Minecraft.getInstance().getUser().getName() + ", the time, version " + Online.version();
+        String along = "Shown on a public page with: " + Minecraft.getInstance().getUser().getName() + ", version " + Online.version();
         d.text(status.isEmpty() ? along : status, x + 12, footY + 26, w - 24, status.isEmpty() ? SOFT : GOLD);
     }
 
@@ -85,7 +85,7 @@ final class ReportScreen extends SteelScreen {
         Minecraft mc = Minecraft.getInstance();
         Online.report(idea, mc.getUser().getName(), text).thenAccept(problem -> mc.execute(() -> {
             sending = false;
-            status = problem == null ? "Sent. Thank you!" : problem;
+            status = problem == null ? "Sent, thank you. The chat tells you when it is done." : problem;
             if (problem != null) return;
             draft = "";
             box.setValue("");

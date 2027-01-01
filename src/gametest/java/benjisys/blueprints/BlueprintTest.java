@@ -870,7 +870,17 @@ public final class BlueprintTest implements FabricClientGameTest {
         });
         web.createContext("/report", x -> {
             got.add(new String(x.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
-            x.sendResponseHeaders(status.get(), -1);
+            byte[] b = "{\"id\":7}".getBytes();
+            x.sendResponseHeaders(status.get(), b.length);
+            x.getResponseBody().write(b);
+            x.close();
+        });
+        List<String> asked = new java.util.concurrent.CopyOnWriteArrayList<>();
+        web.createContext("/done", x -> {
+            asked.add(x.getRequestURI().getQuery());
+            byte[] b = "[{\"id\":7,\"status\":\"done\",\"text\":\"The fly key \u00a7cdoes not\\nclose\"},{\"id\":8,\"status\":\"wont\",\"text\":\"not mine\"}]".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            x.sendResponseHeaders(200, b.length);
+            x.getResponseBody().write(b);
             x.close();
         });
         web.start();
@@ -903,21 +913,29 @@ public final class BlueprintTest implements FabricClientGameTest {
             game.waitTicks(20);
             is("sent once", got.size() == 1);
             game.takeScreenshot("43-report-failed");
-            status.set(204);
+            is("a report that did not arrive is not remembered", mod.saved.reports.isEmpty());
+            status.set(200);
             click("Send");
             game.waitTicks(20);
             is("sent again with the text that was kept", got.size() == 2 && got.get(0).equals(got.get(1)));
             var o = com.google.gson.JsonParser.parseString(got.get(1)).getAsJsonObject();
-            is("the report is complete", o.size() == 4 && o.get("kind").getAsString().equals("feature") && o.get("text").getAsString().startsWith("The fly key \"f\" does") && o.get("version").getAsString().equals(Online.version())
+            is("the report is complete", o.size() == 5 && o.get("source").getAsString().equals("mod") && o.get("kind").getAsString().equals("feature") && o.get("text").getAsString().startsWith("The fly key \"f\" does") && o.get("version").getAsString().equals(Online.version())
                     && o.get("user").getAsString().equals(game.computeOnClient(mc -> mc.getUser().getName())));
             game.takeScreenshot("44-report-sent");
             click("Send");
             game.waitTicks(10);
             is("the box is empty after sending", got.size() == 2);
+            is("the number is remembered, also on disk", mod.saved.reports.equals(java.util.Set.of(7L)) && Saved.load(mod.saveFile).reports.equals(java.util.Set.of(7L)));
             click("Back");
             game.waitForScreen(MenuScreen.class);
             game.runOnClient(mc -> screen(mc).onClose());
-            game.waitTicks(2);
+            game.runOnClient(Online::askDone);
+            game.waitTicks(20);
+            game.takeScreenshot("45-report-done");
+            is("told once that it is done", asked.equals(List.of("ids=7")) && mod.saved.reports.isEmpty() && Saved.load(mod.saveFile).reports.isEmpty());
+            game.runOnClient(Online::askDone);
+            game.waitTicks(10);
+            is("nothing open, nothing asked", asked.size() == 1);
         } finally {
             web.stop(0);
             game.runOnClient(mc -> { Online.releases = releases; Online.reports = reports; });

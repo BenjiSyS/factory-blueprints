@@ -47,7 +47,8 @@ public final class BlueprintMod implements ClientModInitializer {
     final Map<Saved.Placement, Overlay> overlays = new HashMap<>();
     final FloatingList floating = new FloatingList();
     Saved saved;
-    private Path folder, saveFile;
+    Path saveFile;
+    private Path folder;
     PackMap pack = new PackMap();
     private String packKey = "";
     private boolean hidden;
@@ -79,7 +80,7 @@ public final class BlueprintMod implements ClientModInitializer {
         Ghosts.register(this::scene);
         floating.register();
         EasyPlace.start(this);
-        Online.register();
+        Online.register(this);
     }
 
     private KeyMapping key(String name, String key) {
