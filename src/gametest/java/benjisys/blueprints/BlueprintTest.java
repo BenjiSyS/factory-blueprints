@@ -51,6 +51,8 @@ public final class BlueprintTest implements FabricClientGameTest {
             game.waitTicks(20);
             if ("online".equals(System.getenv("BLUEPRINT_PART"))) { online(); return; }
             if ("floors".equals(System.getenv("BLUEPRINT_PART"))) { floors(world); return; }
+            if ("wiki".equals(System.getenv("BLUEPRINT_PART"))) { wiki(world); return; }
+            if ("size".equals(System.getenv("BLUEPRINT_PART"))) { size(world); return; }
             if ("click".equals(System.getenv("BLUEPRINT_PART"))) {
                 game.runOnClient(mc -> mod.addFiles(List.of(FILES.resolve("compact-warp-core.json"))));
                 easyPlace(world);
@@ -254,6 +256,8 @@ public final class BlueprintTest implements FabricClientGameTest {
             lastOnes(world);
             boxes(world);
             floors(world);
+            wiki(world);
+            size(world);
 
             // the big one: how long does drawing and checking take
             world.getServer().runCommand("tp @a 0.5 -58.5 -0.5 0 60");
@@ -275,7 +279,7 @@ public final class BlueprintTest implements FabricClientGameTest {
             clean(world, big, 0);
             game.waitTicks(10);
             long[] t = game.computeOnClient(mc -> { Overlay o = mod.overlays.get(big); long a = System.nanoTime(); for (int i = 0; i < 50; i++) o.update(mc.player.getEyePosition()); long b = System.nanoTime(); for (int i = 0; i < 50; i++) ShoppingList.lines(o.print, o, Map.of()); return new long[] {(b - a) / 50000, (System.nanoTime() - b) / 50000}; });
-            System.out.println("BLUEPRINT big: check " + t[0] + " us, list " + t[1] + " us, draw " + Ghosts.lastMicros + " us, faces " + Ghosts.lastFaces);
+            System.out.println("BLUEPRINT big: check " + t[0] + " us, list " + t[1] + " us, draw " + Ghosts.lastMicros + " us, edges " + Ghosts.lastEdgeMicros + " us, faces " + Ghosts.lastFaces);
             game.runOnClient(mc -> mod.remove(big));
         }
         System.out.println("BLUEPRINT ALL CHECKS PASSED");
@@ -430,7 +434,7 @@ public final class BlueprintTest implements FabricClientGameTest {
         // only the items you pick are shown, and easy place leaves the others alone
         String crusher = c.name(), star = "Star Generator";
         long crushers = all.stream().filter(k -> k.name().equals(crusher)).count(), stars = all.stream().filter(k -> k.name().equals(star)).count();
-        java.util.function.IntSupplier drawn = () -> game.computeOnClient(mc -> { List<Ghosts.Ghost> l = new java.util.ArrayList<>(); mod.overlays.get(p).ghosts(l); return l.size(); });
+        java.util.function.IntSupplier drawn = () -> game.computeOnClient(mc -> mod.overlays.get(p).scene().ghosts().size());
         int whole = drawn.getAsInt();
         game.runOnClient(mc -> mod.showList(new MenuScreen(mod), p.file, p));
         game.waitTicks(3);
@@ -511,7 +515,9 @@ public final class BlueprintTest implements FabricClientGameTest {
         click("Last at: 50% left");
         game.waitTicks(20);
         is("at 5% six are too many", game.computeOnClient(mc -> mod.saved.lastPercent == 5 && mod.floating.last().isEmpty()));
-        click("Last at: 5% left");
+        click("Last at: 5% left", InputConstants.MOUSE_BUTTON_RIGHT);
+        for (int i = 50; i > 10; i -= 5) click("Last at: " + i + "% left", InputConstants.MOUSE_BUTTON_RIGHT);
+        is("right click goes down and around", game.computeOnClient(mc -> mod.saved.lastPercent == 10));
         game.runOnClient(mc -> screen(mc).onClose());
         for (Blueprint.Cell c : gone) put(world, at(p, c.x(), c.z(), 0), c, c.dir());
         place(world, p, 5, 4, 2);
@@ -543,7 +549,7 @@ public final class BlueprintTest implements FabricClientGameTest {
         world.getServer().runCommand("tp @a " + (p.x + 26) + " " + (p.y + 13) + " " + (p.z - 9) + " 48 25");
         game.waitTicks(15);
         game.takeScreenshot("23-tower-all-floors");
-        System.out.println("BLUEPRINT tower: draw " + Ghosts.lastMicros + " us, faces " + Ghosts.lastFaces);
+        System.out.println("BLUEPRINT tower: draw " + Ghosts.lastMicros + " us, edges " + Ghosts.lastEdgeMicros + " us, faces " + Ghosts.lastFaces);
         int[] all = {-1, 0, 1, 2, 3, -1};
         for (int i = 1; i < all.length; i++) {
             press("up");
@@ -555,7 +561,7 @@ public final class BlueprintTest implements FabricClientGameTest {
         game.waitTicks(12);
         is("floor 2", game.computeOnClient(mc -> mod.floor) == 1);
         is("the list is about floor 2", need() == machines + glass);
-        List<Ghosts.Ghost> ghosts = game.computeOnClient(mc -> { List<Ghosts.Ghost> l = new java.util.ArrayList<>(); mod.overlays.get(p).ghosts(l); return l; });
+        List<Ghosts.Ghost> ghosts = game.computeOnClient(mc -> mod.overlays.get(p).scene().ghosts());
         is("only floor 2 is drawn", ghosts.size() == machines + glass && ghosts.stream().allMatch(g -> g.at().getY() == p.y + 4 || g.at().getY() == p.y + 3));
         is("two free blocks between a machine and the glass above", ghosts.stream().noneMatch(g -> g.at().getY() == p.y + 1 || g.at().getY() == p.y + 2));
         game.takeScreenshot("24-tower-floor-2");
@@ -590,7 +596,7 @@ public final class BlueprintTest implements FabricClientGameTest {
         game.waitTicks(15);
         Map<Overlay.Status, Integer> n = totals(p);
         System.out.println("BLUEPRINT tower built: " + n);
-        if (n.containsKey(Overlay.Status.MISSING)) game.runOnClient(mc -> { List<Ghosts.Ghost> l = new java.util.ArrayList<>(); mod.overlays.get(p).ghosts(l); l.forEach(g -> System.out.println("BLUEPRINT missing " + g + " corner " + p.x + " " + p.y + " " + p.z)); });
+        if (n.containsKey(Overlay.Status.MISSING)) game.runOnClient(mc -> mod.overlays.get(p).scene().ghosts().forEach(g -> System.out.println("BLUEPRINT missing " + g + " corner " + p.x + " " + p.y + " " + p.z)));
         is("the whole tower is right", !n.containsKey(Overlay.Status.MISSING) && !n.containsKey(Overlay.Status.WRONG_DIRECTION) && !n.containsKey(Overlay.Status.IN_THE_WAY));
         world.getServer().runCommand("tp @a " + (p.x + 26) + " " + (p.y + 13) + " " + (p.z - 9) + " 48 25");
         game.waitTicks(15);
@@ -611,8 +617,141 @@ public final class BlueprintTest implements FabricClientGameTest {
         System.out.println("BLUEPRINT floors work");
     }
 
+    /** Files of the wiki's factory builder, made with its own export code: every part it has, and the big machines facing every way. */
+    private void wiki(TestSingleplayerContext world) {
+        game.runOnClient(mc -> { mod.addFiles(List.of(FILES.resolve("wiki-every-part.json"), FILES.resolve("wiki-two-floors.json"))); mod.startPlacing("wiki-every-part.json", 0); });
+        world.getServer().runCommand("tp @a 0.5 -58.5 -0.5 0 60");
+        game.waitTicks(10);
+        press("f8");
+        game.waitTicks(20);
+        Saved.Placement p = here().get(0);
+        Blueprint print = print(p);
+        is("as large as the site says", print.width() == 20 && print.depth() == 26);
+        List<Blueprint.Cell> big = print.cells().stream().filter(c -> Big.of(c.name()) != null).toList();
+        is("four big machines facing four ways", big.size() == 16);
+        for (Blueprint.Cell c : big) for (int[] b : Big.covers(c.name(), c.dir()))
+            is("nothing else is planned under a " + c.name(), print.cells().stream().noneMatch(o -> o != c && o.x() == c.x() + b[0] && o.z() == c.z() + b[1]));
+        for (Blueprint.Cell c : print.cells()) if (c.name() != null) {
+            is("known: " + c.name(), Big.of(c.name()) != null ? game.computeOnClient(mc -> mod.pack.big(c)) : game.computeOnClient(mc -> mod.pack.show(PackMap.type(c.name()), 1, c.dir()) != null));
+            is("priced: " + c.name(), ShoppingList.price(c.name(), 1) > 0);
+            is("has a picture: " + c.name(), game.computeOnClient(mc -> !mod.pack.icon(c.name(), 1).is(net.minecraft.world.item.Items.PAPER)));
+        }
+        world.getServer().runCommand("tp @a " + (p.x + 10) + " " + (p.y + 15) + " " + (p.z - 7) + " 0 48");
+        game.waitTicks(15);
+        game.takeScreenshot("30-wiki-every-part");
+        world.getServer().runCommand("tp @a " + (p.x + 10) + " " + (p.y + 9) + " " + (p.z + 33) + " 180 35");
+        game.waitTicks(15);
+        game.takeScreenshot("31-wiki-from-behind");
+        world.getServer().runCommand("tp @a " + (p.x + 5) + " " + (p.y + 1.5) + " " + (p.z - 2.5) + " 0 25");
+        game.waitTicks(15);
+        game.takeScreenshot("34-wiki-edges-close");
+        for (Blueprint.Cell c : print.cells()) if (c.name() != null && Big.of(c.name()) == null) put(world, at(p, c.x(), c.z(), 0), c, c.dir());
+        game.waitTicks(40);
+        // The arrow goes when a machine stands right and comes back when it is taken away.
+        int arrows = arrows().size();
+        BlockPos some = game.computeOnClient(mc -> print.cells().stream().filter(c -> c.name() != null).map(c -> at(p, c.x(), c.z(), 0)).filter(b -> mod.overlays.get(p).describe(b) == null).findFirst().orElseThrow());
+        var stood = game.computeOnClient(mc -> mc.level.getBlockState(some));
+        game.runOnClient(mc -> mc.level.setBlock(some, Blocks.AIR.defaultBlockState(), 2 | 16));
+        game.waitTicks(5);
+        is("arrow back after taking it away", arrows().size() == arrows + 1);
+        game.takeScreenshot("35-wiki-one-taken-away");
+        game.runOnClient(mc -> mc.level.setBlock(some, stood, 2 | 16));
+        game.waitTicks(5);
+        is("no arrow over a right machine", arrows().size() == arrows);
+        System.out.println("BLUEPRINT arrows left over a built one: " + arrows + ", " + totals(p));
+        game.runOnClient(mc -> mod.saved.lastPercent = 50);
+        world.getServer().runCommand("tp @a " + (p.x + 10) + " " + (p.y + 13) + " " + (p.z + 2) + " 0 50");
+        game.waitTicks(15);
+        is("only the big ones are left", game.computeOnClient(mc -> mod.floating.last().size()) == 16);
+        game.takeScreenshot("32-wiki-big-ones-last");
+        // What the server really puts there is not in the pack. Any block it does not know has to be fine.
+        for (Blueprint.Cell c : big) for (int[] b : Big.covers(c.name(), c.dir())) { BlockPos at = at(p, c.x() + b[0], c.z() + b[1], 0); game.runOnClient(mc -> mc.level.setBlock(at, Blocks.BARRIER.defaultBlockState(), 2 | 16)); }
+        game.waitTicks(40);
+        Map<Overlay.Status, Integer> n = totals(p);
+        System.out.println("BLUEPRINT wiki built: " + n);
+        is("all built, nothing wrong or in the way", !n.containsKey(Overlay.Status.MISSING) && !n.containsKey(Overlay.Status.WRONG_DIRECTION) && !n.containsKey(Overlay.Status.IN_THE_WAY) && n.get(Overlay.Status.CHECK_DIRECTION) >= 16);
+        game.runOnClient(mc -> mod.saved.lastPercent = 10);
+        clean(world, p, 0);
+        for (Blueprint.Cell c : big) for (int[] b : Big.covers(c.name(), c.dir())) { BlockPos at = at(p, c.x() + b[0], c.z() + b[1], 0); game.runOnClient(mc -> mc.level.setBlock(at, Blocks.AIR.defaultBlockState(), 2 | 16)); }
+        game.runOnClient(mc -> { mod.remove(p); mod.startPlacing("wiki-two-floors.json", 0); });
+        world.getServer().runCommand("tp @a 0.5 -58.5 -0.5 0 60");
+        game.waitTicks(10);
+        press("f8");
+        game.waitTicks(20);
+        Saved.Placement q = here().get(0);
+        is("two floors", print(q).floors() == 2);
+        world.getServer().runCommand("tp @a " + (q.x + 9) + " " + (q.y + 9) + " " + (q.z - 9) + " 0 35");
+        game.waitTicks(15);
+        game.takeScreenshot("33-wiki-two-floors");
+        game.runOnClient(mc -> mod.remove(q));
+        game.waitTicks(5);
+        System.out.println("BLUEPRINT wiki files work");
+    }
+
+    /** A whole plot of 129 by 129: the game has to stay smooth while you place it and while it stands. */
+    private void size(TestSingleplayerContext world) {
+        game.runOnClient(mc -> { mod.addFiles(List.of(FILES.resolve("warp-core-129.json"))); mc.options.enableVsync().set(false); mc.options.framerateLimit().set(260); });
+        world.getServer().runCommand("tp @a 0.5 -58.5 -0.5 0 30");
+        game.waitTicks(60);
+        double empty = frame("nothing");
+        long begin = System.nanoTime();
+        game.runOnClient(mc -> mod.startPlacing("warp-core-129.json", 0));
+        game.waitTicks(1);
+        System.out.println("BLUEPRINT size: picking it takes " + (System.nanoTime() - begin) / 1_000_000 + " ms");
+        game.waitTicks(20);
+        double preview = frame("preview");
+        long start = System.nanoTime();
+        for (int i = 0; i < 20; i++) { world.getServer().runCommand("tp @a " + (i % 2 + 0.5) + " -58.5 -0.5 " + (i * 2) + " 30"); game.waitTicks(1); }
+        System.out.println("BLUEPRINT size: moving it " + (System.nanoTime() - start) / 20_000_000 + " ms");
+        game.takeScreenshot("40-plot-preview");
+        press("f8");
+        game.waitTicks(20);
+        Saved.Placement p = here().get(0);
+        world.getServer().runCommand("tp @a " + (p.x + 64) + " " + (p.y + 1.5) + " " + (p.z + 64) + " 0 15");
+        game.waitTicks(40);
+        double middle = frame("middle");
+        game.takeScreenshot("41-plot-middle");
+        world.getServer().runCommand("tp @a " + (p.x + 64) + " " + (p.y + 30) + " " + (p.z - 10) + " 0 35");
+        game.waitTicks(40);
+        double above = frame("above");
+        game.takeScreenshot("42-plot-above");
+        long[] t = game.computeOnClient(mc -> { Overlay o = mod.overlays.get(p); long a = System.nanoTime(); for (int i = 0; i < 20; i++) o.update(mc.player.getEyePosition()); long b = System.nanoTime(); for (int i = 0; i < 20; i++) o.last(); for (int i = 0; i < 100; i++) ShoppingList.lines(o.print, o, Map.of()); long c = System.nanoTime(); for (int i = 0; i < 20; i++) ShoppingList.lines(o.print, o, Map.of()); return new long[] {(b - a) / 20000, (c - b) / 120000, (System.nanoTime() - c) / 20000}; });
+        System.out.println("BLUEPRINT size: check " + t[0] + " us, last " + t[1] + " us, list " + t[2] + " us");
+        press("f7");
+        game.waitForScreen(MenuScreen.class);
+        frame("menu");
+        game.runOnClient(mc -> { screen(mc).onClose(); mod.setFloat(p.file, p); });
+        frame("floating list");
+        game.runOnClient(mc -> mod.setFloat(null, null));
+        // Placed over an old factory: a frame around every single block.
+        world.getServer().runCommand("tp @a " + (p.x + 64) + " " + (p.y + 12) + " " + (p.z + 64) + " 0 30");
+        game.waitTicks(40);
+        world.getServer().runCommand("fill " + p.x + " " + p.y + " " + p.z + " " + (p.x + 128) + " " + p.y + " " + (p.z + 128) + " stone");
+        game.waitTicks(60);
+        double over = frame("over another factory");
+        game.takeScreenshot("43-plot-over-another");
+        System.out.println("BLUEPRINT size: over " + totals(p));
+        is("frames around what is in the way", game.computeOnClient(mc -> mod.scene().frames().size()) > 10000);
+        world.getServer().runCommand("fill " + p.x + " " + p.y + " " + p.z + " " + (p.x + 128) + " " + p.y + " " + (p.z + 128) + " air");
+        game.waitTicks(20);
+        is("smooth: " + empty + ", " + preview + ", " + middle + ", " + above + ", " + over, Math.max(Math.max(preview, middle), Math.max(above, over)) < empty * 1.3);
+        game.runOnClient(mc -> mod.remove(p));
+        game.waitTicks(5);
+        System.out.println("BLUEPRINT size works");
+    }
+
+    /** Milliseconds for one game tick with its picture. */
+    private double frame(String what) {
+        long start = System.nanoTime();
+        game.waitTicks(60);
+        double ms = (System.nanoTime() - start) / 60e6;
+        System.out.printf("BLUEPRINT size: %s %.1f ms, draw %d us, edges %d us, faces %d, entities %d%n", what, ms, Ghosts.lastMicros, Ghosts.lastEdgeMicros, Ghosts.lastFaces, ours());
+        is("something is drawn, but not too much: " + what + " " + Ghosts.lastFaces, what.equals("nothing") || what.equals("over another factory") || Ghosts.lastFaces > 500 && Ghosts.lastFaces < 60_000);
+        return ms;
+    }
+
     private int glass(Saved.Placement p) {
-        return game.computeOnClient(mc -> { List<Ghosts.Ghost> l = new java.util.ArrayList<>(); mod.overlays.get(p).ghosts(l); return (int) l.stream().filter(g -> g.state().is(Blocks.GLASS)).count(); });
+        return game.computeOnClient(mc -> (int) mod.overlays.get(p).scene().ghosts().stream().filter(g -> g.state().is(Blocks.GLASS)).count());
     }
 
     /** Stands two blocks before the cell, looking that way (0 north, 1 east) at the ghost. */
@@ -659,8 +798,7 @@ public final class BlueprintTest implements FabricClientGameTest {
     private List<Saved.Placement> here() { return game.computeOnClient(mc -> mod.here()); }
 
     private java.util.Set<Integer> arrows() {
-        return game.computeOnClient(mc -> StreamSupport.stream(mc.level.entitiesForRendering().spliterator(), false)
-                .filter(e -> e instanceof Display.TextDisplay t && t.getBillboardConstraints() == Display.BillboardConstraints.FIXED).map(e -> e.getId()).collect(java.util.stream.Collectors.toSet()));
+        return game.computeOnClient(mc -> mod.scene().marks().stream().map(System::identityHashCode).collect(java.util.stream.Collectors.toSet()));
     }
 
     /** Frames around mistakes: not while the server is still answering, and gone at once when it is right. */
@@ -787,7 +925,7 @@ public final class BlueprintTest implements FabricClientGameTest {
         System.out.println("BLUEPRINT online works");
     }
 
-    private int frames() { return game.computeOnClient(mc -> mod.frames().size()); }
+    private int frames() { return game.computeOnClient(mc -> mod.scene().frames().size()); }
 
     private int need() { return game.computeOnClient(mc -> mod.floating.todo().stream().mapToInt(ShoppingList.Line::left).sum()); }
 
@@ -796,7 +934,9 @@ public final class BlueprintTest implements FabricClientGameTest {
     }
 
     /** Moves the mouse onto the button and clicks. */
-    private void click(String text) {
+    private void click(String text) { click(text, InputConstants.MOUSE_BUTTON_LEFT); }
+
+    private void click(String text, int button) {
         double[] at = game.computeOnClient(mc -> {
             //? if >=26.2 {
             var screen = mc.gui.screen();
@@ -805,16 +945,22 @@ public final class BlueprintTest implements FabricClientGameTest {
             *///?}
             double scale = mc.getWindow().getGuiScale();
             for (var c : screen.children()) if (c instanceof Plate p && p.getMessage().getString().equals(text)) return new double[] {(p.getX() + p.getWidth() / 2.0) * scale, (p.getY() + p.getHeight() / 2.0) * scale};
-            throw new AssertionError("no button " + text);
+            throw new AssertionError("no button " + text + ", only " + screen.children().stream().filter(c -> c instanceof Plate).map(c -> ((Plate) c).getMessage().getString()).toList());
         });
         game.getInput().setCursorPos(at[0], at[1]);
+        // A busy computer moves the mouse a moment later.
+        //? if >=26.4 {
+        game.waitFor(mc -> Math.abs(mc.mouseHandler.getScaledXPos(mc.getWindow()) - at[0] / mc.getWindow().getGuiScale()) < 1 && Math.abs(mc.mouseHandler.getScaledYPos(mc.getWindow()) - at[1] / mc.getWindow().getGuiScale()) < 1);
+        //?} else {
+        /*game.waitFor(mc -> Math.abs(mc.mouseHandler.xpos() - at[0]) < 1 && Math.abs(mc.mouseHandler.ypos() - at[1]) < 1);
+        *///?}
         game.waitTick();
-        game.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+        game.getInput().pressMouse(button);
         game.waitTick();
     }
 
     private int ours() {
-        return game.computeOnClient(mc -> (int) StreamSupport.stream(mc.level.entitiesForRendering().spliterator(), false).filter(e -> e instanceof Display).count());
+        return game.computeOnClient(mc -> (int) StreamSupport.stream(mc.level.entitiesForRendering().spliterator(), false).filter(e -> e instanceof Display).count() + mod.scene().marks().size());
     }
 
     private Map<Overlay.Status, Integer> totals(Saved.Placement p) {

@@ -14,6 +14,8 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 final class Plate extends AbstractButton {
     private final String look;
     private final Runnable run;
+    /** What a right click does. Null for most buttons. */
+    Runnable back;
 
     Plate(String text, String look, int x, int y, int w, int h, Runnable run) {
         super(x, y, w, h, Component.literal(text));
@@ -27,6 +29,21 @@ final class Plate extends AbstractButton {
     /*@Override
     public void onPress() { run.run(); }
     *///?}
+
+    //? if >=1.21.9 {
+    @Override
+    public boolean mouseClicked(net.minecraft.client.input.MouseButtonEvent e, boolean twice) { return back(e.x(), e.y(), e.button()) || super.mouseClicked(e, twice); }
+    //?} else {
+    /*@Override
+    public boolean mouseClicked(double x, double y, int button) { return back(x, y, button) || super.mouseClicked(x, y, button); }
+    *///?}
+
+    private boolean back(double x, double y, int button) {
+        if (back == null || button != com.mojang.blaze3d.platform.InputConstants.MOUSE_BUTTON_RIGHT || !isMouseOver(x, y)) return false;
+        playDownSound(Minecraft.getInstance().getSoundManager());
+        back.run();
+        return true;
+    }
 
     //? if >=26.4 {
     /*@Override

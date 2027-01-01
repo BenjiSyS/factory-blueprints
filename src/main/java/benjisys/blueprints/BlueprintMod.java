@@ -76,7 +76,7 @@ public final class BlueprintMod implements ClientModInitializer {
         }
         saved = Saved.load(saveFile);
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
-        Ghosts.register(this::ghosts, this::frames);
+        Ghosts.register(this::scene);
         floating.register();
         EasyPlace.start(this);
         Online.register();
@@ -215,17 +215,18 @@ public final class BlueprintMod implements ClientModInitializer {
         }
     }
 
-    private List<Ghosts.Ghost> ghosts() {
-        List<Ghosts.Ghost> all = new ArrayList<>();
+    Ghosts.Scene scene() {
         ClientLevel level = Minecraft.getInstance().level;
-        for (Overlay o : overlays.values()) if (o.in(level)) o.ghosts(all);
-        if (preview != null && preview.in(level)) preview.ghosts(all);
-        return all;
-    }
-
-    List<Ghosts.Frame> frames() {
-        List<Ghosts.Frame> all = new ArrayList<>();
-        for (Overlay o : overlays.values()) if (o.in(Minecraft.getInstance().level)) o.frames(all);
+        List<Ghosts.Scene> parts = new ArrayList<>();
+        for (Overlay o : overlays.values()) if (o.in(level)) parts.add(o.scene());
+        if (preview != null && preview.in(level)) parts.add(preview.scene());
+        if (parts.size() == 1) return parts.get(0);
+        Ghosts.Scene all = new Ghosts.Scene(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        for (Ghosts.Scene p : parts) {
+            all.ghosts().addAll(p.ghosts());
+            all.marks().addAll(p.marks());
+            all.frames().addAll(p.frames());
+        }
         return all;
     }
 
@@ -359,8 +360,10 @@ public final class BlueprintMod implements ClientModInitializer {
         saved.save(saveFile);
     }
 
-    void nextPercent() {
-        saved.lastPercent = saved.lastPercent >= 50 ? 5 : saved.lastPercent / 5 * 5 + 5;
+    /** Steps of 5 from 5 to 50, around the ends. */
+    void nextPercent(boolean down) {
+        int now = saved.lastPercent;
+        saved.lastPercent = down ? now <= 5 ? 50 : (now - 1) / 5 * 5 : now >= 50 ? 5 : now / 5 * 5 + 5;
         saved.save(saveFile);
     }
 

@@ -16,7 +16,7 @@ Works on 1.21.4 to 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1.
 
 ## Your first blueprint
 
-1. Make or open a blueprint in Factory Studio on the [Zenukiz Industries](https://zenukiz-industries.netlify.app/studio/) fan site and export it as a `.json` file.
+1. Make or open a blueprint in Factory Studio on the [Zenukiz Industries](https://zenukiz-industries.netlify.app/studio/) fan site, or use the factory builder of the [FactoryMC wiki](https://factorymc-wiki.netlify.app/#factory), and export it as a `.json` file.
 2. Join FactoryMC and accept its resource pack. The mod needs the pack to know what the machines look like.
 3. Press **F7** and drag the `.json` file onto the game window.
 4. Click **Place**, look at the ground where the corner should be, turn it with **F9**, and press **F8**.
@@ -38,7 +38,7 @@ All keys can be changed in Controls.
 
 ## What the colours mean
 
-- **See-through machine:** still has to be placed.
+- **See-through machine with a baby blue edge and an arrow:** still has to be placed. When it stands right, the edge and the arrow go away. Take it away and they come back.
 - **Purple box:** a wrong block is standing there.
 - **Red box:** right machine, wrong direction. Or it is one of the last ones you still need.
 - **Blue arrow:** the mod can not see this setting (recipes, splitter directions and the front of a few machines), so check it yourself.
@@ -67,7 +67,7 @@ Press **F7**, click **Bug / feature** at the bottom right, write it down and cli
 ## What the mod sends
 
 - When you join a world it asks GitHub if there is a newer version. Once an hour at most. It never downloads or installs anything.
-- When you click **Send** on a report, it sends your text, whether it is a bug or an idea, your player name and the mod version. The time is added when it arrives. The report file does not hold your IP address.
+- When you click **Send** on a report, it sends your text, whether it is a bug or an idea, your player name and the mod version. The time is added when it arrives. **What you write is public:** everybody can read it at https://blueprints.benjiserver.com. Your player name and IP address are not shown there.
 
 That is all.
 
@@ -92,23 +92,24 @@ One source for 15 Minecraft versions, with [Stonecutter](https://stonecutter.kik
 | `BlueprintMod` | Start, keys, what happens each tick |
 | `Blueprint` | Reads a Factory Studio file |
 | `PackMap` | Finds out which block state is which machine, from the server's resource pack |
+| `Big` | The four machines that cover more than one block |
 | `Overlay` | Compares the world with the blueprint |
 | `Ghosts`, `Marker` | Draw the machines, boxes and arrows |
 | `EasyPlace` | Easy place: normal slot, inventory and place actions |
 | `SteelScreen` | The window all screens share |
 | `Online` | Update check and reports, the only code that uses the internet |
-| `server/` | The small Rust program that takes the reports |
+| `server/` | The first version of the program that takes the reports |
 
-**Test.** `tools/test.sh 26.3` plays the mod in a real client on a hidden desktop (Windows, Git Bash, Python with pywin32). `tools/test-all.sh` does every version. The tests need the FactoryMC resource pack and a few blueprint files. They are not in this repo: the pack belongs to FactoryMC. Point `FACTORYMC_FILES` at a folder that has `tools/server-pack.zip` and the `.json` files named in `BlueprintTest`. `BLUEPRINT_PART=online` tests only the update message and the reports.
+**Test.** `tools/test.sh 26.3` plays the mod in a real client on a hidden desktop (Windows, Git Bash, Python with pywin32). `tools/test-all.sh` does every version. The tests need the FactoryMC resource pack and a few blueprint files. They are not in this repo: the pack belongs to FactoryMC. Point `FACTORYMC_FILES` at a folder that has `tools/server-pack.zip` and the `.json` files named in `BlueprintTest`. `BLUEPRINT_PART=online` tests only the update message and the reports, `BLUEPRINT_PART=wiki` the files of the wiki.
 
 **Things that took a while to find out**
 
 - A slow server first shows the plain block and the machine later. A new block gets 1.5 seconds before it counts as wrong, the plain block of the right machine gets 60.
 - Machines in the pack face south at `y=0`.
-- Machines without a block state in the pack (Particle Collider and up) show as yellow glass.
+- Particle Collider, Quantum Printer, Time Forge and Reality Engine have no block state in the pack, only an item model. A file names just their front block, the rest goes backwards from there. The mod draws the item model over the whole footprint and looks only at the front block.
 - Do not start three test clients at once, one of them can hang.
 
-**The report program.** `server/` listens on `127.0.0.1` only and appends to one text file. It has no way to read reports over the network. It checks every field, limits the size and allows 5 reports an hour per sender and 60 in total. The sender's address is only used for that count, in memory. `cargo test` runs its tests, `blueprint-reports.service` is the locked-down systemd service. Player names in reports are what the sender says, nothing proves them.
+**The report program.** `server/` listens on `127.0.0.1` only and appends to one text file. This is the first version. The one that runs now also shows the reports on a public page and is not in this repository. It checks every field, limits the size and allows 5 reports an hour per sender and 60 in total. The sender's address is only used for that count, in memory. `cargo test` runs its tests, `blueprint-reports.service` is the locked-down systemd service. Player names in reports are what the sender says, nothing proves them.
 
 **Release.** Raise `mod.version`, write the changes in `CHANGELOG.md`, run `tools/test-all.sh`, commit, run `tools/release.sh`.
 

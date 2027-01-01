@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.5.2 - Files from the FactoryMC wiki
+
+**New**
+- **A baby blue edge around every machine you still have to place.** It follows the real shape of the machine, not a box around it.
+- **No arrow over a machine that stands right.** Take the machine away and the arrow comes back. The blue arrow stays on the few machines where the mod can not see the direction.
+- **Blueprints from the [FactoryMC wiki](https://factorymc-wiki.netlify.app/#factory) work completely.** Draw your factory there, export the `.json` file and drop it on the F7 menu like any other.
+- **Particle Collider, Quantum Printer, Time Forge and Reality Engine look like themselves.** They were a yellow glass block. Now you see the real machine in its real size, turned the right way, and the mod knows which ground it covers. It no longer says something is in the way there. Easy place leaves these four to you.
+- **Right click "Last at: % left" to go down.** Left click still goes up.
+
+**Better**
+- **Very large blueprints no longer slow the game down.** A whole plot of 129 by 129 with 14,670 machines took 177 ms per game tick when you stood in the middle of it. Now it takes the normal 50 ms. Machines far away are drawn simpler and only the near ones have the blue edge. Small blueprints look the same as before.
+
 ## 1.5.1 - Show only what you are building
 
 **New**

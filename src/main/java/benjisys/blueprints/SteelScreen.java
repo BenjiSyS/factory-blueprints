@@ -59,7 +59,7 @@ abstract class SteelScreen extends Screen {
 
     private int rowW() { return listW - 12 - (rows() > fit() ? 9 : 0); }
 
-    void plate(String text, String look, int x, int y, int w, int h, Runnable run) { addRenderableWidget(new Plate(text, look, x, y, w, h, run)); }
+    Plate plate(String text, String look, int x, int y, int w, int h, Runnable run) { return addRenderableWidget(new Plate(text, look, x, y, w, h, run)); }
 
     void refresh() { rebuildWidgets(); }
 

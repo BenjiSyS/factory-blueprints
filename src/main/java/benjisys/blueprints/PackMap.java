@@ -58,9 +58,11 @@ final class PackMap {
     private final Map<String, ItemStack> icons = new HashMap<>();
     private final Map<String, Float> heights = new HashMap<>();
 
+    private static final Map<String, String> TYPES = new java.util.concurrent.ConcurrentHashMap<>();
+
     static String type(String siteName) {
         String known = NAMES.get(siteName);
-        return known != null ? known : siteName.replace(" Generator", "").toLowerCase(Locale.ROOT).replace(' ', '_');
+        return known != null ? known : TYPES.computeIfAbsent(siteName, n -> n.replace(" Generator", "").toLowerCase(Locale.ROOT).replace(' ', '_'));
     }
 
     static PackMap load() {
@@ -89,6 +91,10 @@ final class PackMap {
             } catch (Exception ex) {
                 BlueprintMod.LOG.warn("Skipping {}: {}", path, ex.toString());
             }
+        }
+        for (String name : Big.ALL.keySet()) {
+            JsonObject shape = thing(type(name));
+            if (shape != null) map.heights.put(type(name) + 1, size(shape, 1) * scale(name, shape) / 16);
         }
         map.readIcons(rm);
         seen.forEach((k, v) -> map.directions.put(k, v.size()));
@@ -159,6 +165,31 @@ final class PackMap {
         return l.matches() ? new Machine(l.group(1), Integer.parseInt(l.group(2)), dir, true) : new Machine(model, 1, dir, true);
     }
 
+    /** The model of a big machine. The pack has no block for it: the server shows it as an item. Null when the pack has none. */
+    static JsonObject thing(String type) {
+        try (Reader in = Minecraft.getInstance().getResourceManager().openAsReader(Identifier.fromNamespaceAndPath("factorymc", "models/item/thing/" + type + "_1.json"))) {
+            JsonObject shape = JsonParser.parseReader(in).getAsJsonObject();
+            return shape.has("elements") && size(shape, 0) > 0 ? shape : null;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** How much larger than its file a big machine is, so that it fills the blocks it stands on. */
+    static float scale(String siteName, JsonObject shape) { return Big.of(siteName).wide() * 16 / size(shape, 0); }
+
+    static float size(JsonObject shape, int axis) { return edge(shape, axis, "to") - edge(shape, axis, "from"); }
+
+    /** The lowest from or the highest to of all boxes. */
+    static float edge(JsonObject shape, int axis, String corner) {
+        float out = corner.equals("to") ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
+        for (JsonElement e : shape.getAsJsonArray("elements")) {
+            float v = e.getAsJsonObject().getAsJsonArray(corner).get(axis).getAsFloat();
+            out = corner.equals("to") ? Math.max(out, v) : Math.min(out, v);
+        }
+        return out;
+    }
+
     private static float height(ResourceManager rm, String model) {
         float top = 0;
         try (Reader in = rm.openAsReader(Identifier.parse(model.replace(":", ":models/") + ".json"))) {
@@ -196,9 +227,18 @@ final class PackMap {
 
     float height(String type, int mk) { return heights.getOrDefault(type + mk, 1f); }
 
+    /** Whether the pack has a picture of this big machine. */
+    boolean big(Blueprint.Cell c) { return Big.of(c.name()) != null && heights.containsKey(type(c.name()) + 1); }
+
     /** The block state that shows this machine, or null when the pack has none. */
     BlockState show(String type, int mk, int dir) {
         if (type.equals(GLASS)) return Blocks.GLASS.defaultBlockState();
+        return shown.computeIfAbsent(type + "/" + mk + "/" + dir, k -> java.util.Optional.ofNullable(find(type, mk, dir))).orElse(null);
+    }
+
+    private final Map<String, java.util.Optional<BlockState>> shown = new HashMap<>();
+
+    private BlockState find(String type, int mk, int dir) {
         BlockState best = null;
         int score = -1;
         for (Map.Entry<BlockState, Machine> e : machines.entrySet()) {

@@ -25,6 +25,8 @@ final class Overlay {
     private static final double LABEL_SHOW = 6, LABEL_HIDE = 7.5;
     /** Ticks a new block may look wrong before it gets a frame, and how long the plain block of the right machine may. A slow server shows the machine late. */
     private static final int SETTLE = 30, PATIENCE = 1200;
+    /** From this many spots on, those further away than NEAR are looked at every STEPS ticks. */
+    private static final int MANY = 2000, NEAR = 16, STEPS = 8;
 
     /** A machine that still has to be placed. dir is -1 when it has none. */
     record Target(BlockPos at, String type, String name, int mk, int dir, double distance) {}
@@ -51,8 +53,8 @@ final class Overlay {
         boolean faded;
         /** Level of the right machine standing here, 0 when there is none. */
         int level;
-        final List<Entity> shown = new ArrayList<>();
-        final List<Vec3> offsets = new ArrayList<>();
+        final List<Ghosts.Mark> marks = new ArrayList<>(2);
+        BlockPos at;
 
         Spot(Blueprint.Cell c, int turn) {
             cell = c;
@@ -61,7 +63,16 @@ final class Overlay {
             dx = x; dz = z;
             dir = (c.dir() + turn) & 3; dir2 = (c.dir2() + turn) & 3;
             type = c.name() == null ? null : PackMap.type(c.name());
+            if (Big.of(c.name()) == null) return;
+            List<int[]> all = Big.covers(c.name(), dir);
+            corner = new BlockPos(all.stream().mapToInt(b -> b[0]).min().orElse(0), 0, all.stream().mapToInt(b -> b[1]).min().orElse(0));
+            wide = all.stream().mapToInt(b -> b[0]).max().orElse(0) - corner.getX() + 1;
+            deep = all.stream().mapToInt(b -> b[1]).max().orElse(0) - corner.getZ() + 1;
         }
+
+        /** The corner with the lowest x and z of the blocks it stands on, seen from its own, and how many those are each way. */
+        BlockPos corner = BlockPos.ZERO;
+        int wide = 1, deep = 1;
 
         boolean glass() { return PackMap.GLASS.equals(type); }
     }
@@ -82,10 +93,15 @@ final class Overlay {
     /** Still compares, but draws nothing. */
     boolean hidden;
     private int ticks;
+    /** What the spots looked like together when they were all looked at last. */
+    private String looks = "";
+    private List<Left> left = List.of();
+    private Ghosts.Scene scene;
 
     Overlay(ClientLevel level, PackMap pack, Blueprint print, BlockPos origin, int turn, int gap, boolean preview) {
         this.level = level; this.pack = pack; this.print = print; this.origin = origin; this.gap = gap; this.preview = preview;
         for (Blueprint.Cell c : print.cells()) spots.add(new Spot(c, turn));
+        place();
     }
 
     boolean in(ClientLevel other) { return level == other; }
@@ -95,23 +111,36 @@ final class Overlay {
     void moveTo(BlockPos to) {
         if (to.equals(origin)) return;
         origin = to;
+        place();
         for (Spot s : spots) {
-            for (int i = 0; i < s.shown.size(); i++) put(s.shown.get(i), pos(s), s.offsets.get(i));
-            if (s.ghost != null) s.ghost = new Ghosts.Ghost(s.ghost.state(), pos(s), s.ghost.color());
+            if (s.ghost != null) s.ghost = new Ghosts.Ghost(s.ghost.state(), s.at, s.ghost.color(), s.ghost.big());
+            s.marks.replaceAll(m -> new Ghosts.Mark(s.at, m.x(), m.y(), m.z(), m.dir(), m.color(), m.size()));
         }
+        scene = null;
+    }
+
+    private void place() {
+        for (Spot s : spots) s.at = origin.offset(s.dx, s.cell.floor() * gap - (s.glass() ? 1 : 0), s.dz);
     }
 
     void remove() {
         for (Spot s : spots) clear(s);
     }
 
-    /** Looks at every cell again and redraws the ones that changed. Called every tick. */
+    /** Looks at the cells again and redraws the ones that changed. Called every tick. */
     void update(Vec3 eye) {
         ticks++;
-        boolean last = !last().isEmpty();
-        for (Spot s : spots) {
-            BlockPos at = pos(s);
-            if (!level.hasChunkAt(at)) continue;
+        countLeft();
+        boolean last = !left.isEmpty();
+        String together = last + "/" + hidden + "/" + floor + "/" + only;
+        boolean all = spots.size() < MANY || !together.equals(looks);
+        looks = together;
+        for (int i = 0; i < spots.size(); i++) {
+            Spot s = spots.get(i);
+            BlockPos at = s.at;
+            double distance = eye.distanceToSqr(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5);
+            if (!all && s.status != null && distance > NEAR * NEAR && (i + ticks) % STEPS != 0) continue;
+            if (!preview && !level.hasChunkAt(at)) continue;
             BlockState state = level.getBlockState(at);
             PackMap.Machine m = state.isAir() ? null : pack.at(state);
             boolean other = state != s.here;
@@ -124,9 +153,8 @@ final class Overlay {
             Status now = !preview || s.type == null ? check(s, state) : s.glass() && s.cell.floor() == 0 ? Status.RIGHT : Status.MISSING;
             boolean faded = faded(s);
             int have = now == Status.RIGHT || now == Status.CHECK_DIRECTION || now == Status.WRONG_DIRECTION ? m == null || PackMap.BELTS.contains(s.type) ? s.cell.mk() : m.mk() : 0;
-            boolean gone = !s.shown.isEmpty() && s.shown.get(0).isRemoved();
             // Only what changed is drawn again, so nothing blinks while you walk.
-            if (now != s.status || gone || now == Status.IN_THE_WAY && other || hidden != s.hidden || have != s.level || last != s.last && (now == Status.MISSING || now == Status.WRONG_DIRECTION || now == Status.IN_THE_WAY) || faded != s.faded) {
+            if (now != s.status || now == Status.IN_THE_WAY && other || hidden != s.hidden || have != s.level || last != s.last && (now == Status.MISSING || now == Status.WRONG_DIRECTION || now == Status.IN_THE_WAY) || faded != s.faded) {
                 s.last = last;
                 s.faded = faded;
                 s.level = have;
@@ -135,7 +163,7 @@ final class Overlay {
                 clear(s);
                 draw(s);
             }
-            if (!preview) label(s, at, Math.sqrt(eye.distanceToSqr(Vec3.atCenterOf(at))));
+            if (!preview) label(s, at, Math.sqrt(distance));
         }
     }
 
@@ -173,7 +201,7 @@ final class Overlay {
     private void draw(Spot s) {
         if (hidden || s.faded) return;
         if (s.status == Status.EMPTY) {
-            add(s, Marker.flat(level, "×", GREY, 2, 0), new Vec3(0, 0.04, 0));
+            s.marks.add(new Ghosts.Mark(s.at, 0.5f, 0.04f, 0.5f, -1, GREY, 2));
             return;
         }
         int color = color(s);
@@ -182,19 +210,20 @@ final class Overlay {
             top = Math.max(0.55f, pack.height(s.type, s.cell.mk()));
             if (s.status == Status.MISSING) {
                 BlockState ghost = pack.show(s.type, s.cell.mk(), s.dir);
-                s.ghost = new Ghosts.Ghost(ghost == null ? glass("yellow") : ghost, pos(s), s.last ? Ghosts.RED : Ghosts.BLUE);
-                if (s.last) s.frame = new Ghosts.Frame(pos(s), top, RED, true);
+                s.ghost = new Ghosts.Ghost(ghost == null ? glass("yellow") : ghost, s.at, s.last ? Ghosts.RED : Ghosts.BLUE, pack.big(s.cell) ? new Ghosts.Thing(s.cell.name(), s.dir) : null);
+                if (s.last) s.frame = new Ghosts.Frame(s.at.offset(s.corner), s.wide, s.deep, top, RED, true);
             }
         }
         if (s.status == Status.WRONG_DIRECTION || s.status == Status.IN_THE_WAY) {
             PackMap.Machine m = pack.at(s.here);
             // As high as what stands there now.
             top = m == null ? 1 : Math.max(0.55f, pack.height(m.type(), m.mk()));
-            s.frame = new Ghosts.Frame(pos(s), top, color, s.last);
+            s.frame = new Ghosts.Frame(s.at, 1, 1, top, color, s.last);
         }
         double y = Math.max(top, s.status == Status.MISSING ? 0 : 1) + 0.12;
         s.labelY = y + 0.25;
-        if (s.type != null) {
+        // A machine that stands right needs no arrow. It comes back when you take the machine away.
+        if (s.type != null && s.status != Status.RIGHT) {
             if (hasDirection(s)) arrow(s, color, s.dir, y);
             if (s.type.equals("splitter")) { arrow(s, color, s.dir, y); arrow(s, color, s.dir2, y); }
         }
@@ -227,12 +256,16 @@ final class Overlay {
         };
     }
 
-    void ghosts(List<Ghosts.Ghost> out) {
-        for (Spot s : spots) if (s.ghost != null) out.add(s.ghost);
-    }
-
-    void frames(List<Ghosts.Frame> out) {
-        for (Spot s : spots) if (s.frame != null) out.add(s.frame);
+    /** Everything to draw. Made again only after something changed. */
+    Ghosts.Scene scene() {
+        if (scene != null) return scene;
+        scene = new Ghosts.Scene(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        for (Spot s : spots) {
+            if (s.ghost != null) scene.ghosts().add(s.ghost);
+            if (s.frame != null) scene.frames().add(s.frame);
+            scene.marks().addAll(s.marks);
+        }
+        return scene;
     }
 
     private static BlockState glass(String color) {
@@ -240,8 +273,8 @@ final class Overlay {
     }
 
     private void arrow(Spot s, int color, int dir, double y) {
-        Vec3 push = s.type.equals("splitter") ? new Vec3(dir == 1 ? 0.25 : dir == 3 ? -0.25 : 0, 0, dir == 2 ? 0.25 : dir == 0 ? -0.25 : 0) : Vec3.ZERO;
-        add(s, Marker.flat(level, "⬆", color, s.type.equals("splitter") ? 2 : 3.2f, dir), push.add(0, y, 0));
+        float push = s.type.equals("splitter") ? 0.25f : 0;
+        s.marks.add(new Ghosts.Mark(s.at, 0.5f + (dir == 1 ? push : dir == 3 ? -push : 0), (float) y, 0.5f + (dir == 2 ? push : dir == 0 ? -push : 0), dir, color, push > 0 ? 2 : 3.2f));
     }
 
     private String label(Spot s) {
@@ -260,7 +293,7 @@ final class Overlay {
     /** One line about the cell at this block, or null when it is not part of the blueprint. */
     String describe(BlockPos at) {
         for (Spot s : spots) {
-            if (!pos(s).equals(at) || s.status == null || s.faded || s.glass() || s.status == Status.EMPTY || s.status == Status.RIGHT && !low(s) && !slow(s)) continue;
+            if (!s.at.equals(at) || s.status == null || s.faded || s.glass() || s.status == Status.EMPTY || s.status == Status.RIGHT && !low(s) && !slow(s)) continue;
             return label(s).replace("\n", " | ") + (s.type != null && hasDirection(s) ? " | pushes " + SIDES[s.dir] : "");
         }
         return null;
@@ -269,8 +302,9 @@ final class Overlay {
     /** The missing machines on this line. Missing glass at beside, where a normal click would build, has distance 0. */
     void targets(Vec3 from, Vec3 to, BlockPos beside, List<Target> out) {
         for (Spot s : spots) {
-            if (s.type == null || s.faded) continue;
-            BlockPos at = pos(s);
+            // Where the server wants the click for a big machine is not known, so those are placed by hand.
+            if (s.type == null || s.faded || Big.of(s.cell.name()) != null) continue;
+            BlockPos at = s.at;
             if (s.glass() && at.equals(beside) && level.getBlockState(at).isAir()) {
                 out.add(new Target(at, s.type, s.cell.name(), s.cell.mk(), -1, 0));
                 continue;
@@ -286,15 +320,21 @@ final class Overlay {
 
     /** What is left, once it is few enough. Empty before that and when all is done. */
     List<Left> last() {
-        if (preview) return List.of();
-        List<Left> left = new ArrayList<>();
+        countLeft();
+        return left;
+    }
+
+    private void countLeft() {
+        left = List.of();
+        if (preview || lastPercent == 0) return;
+        List<Spot> open = new ArrayList<>();
         int all = 0;
         for (Spot s : spots) {
             if (s.type == null || faded(s)) continue;
             all++;
-            if (s.status != Status.RIGHT && s.status != Status.CHECK_DIRECTION) left.add(new Left(pos(s), s.cell, s.status));
+            if (s.status != Status.RIGHT && s.status != Status.CHECK_DIRECTION) open.add(s);
         }
-        return left.size() * 100 <= all * lastPercent ? left : List.of();
+        if (open.size() * 100 <= all * lastPercent) left = open.stream().map(s -> new Left(s.at, s.cell, s.status)).toList();
     }
 
     /** How many cells have each status. */
@@ -319,24 +359,14 @@ final class Overlay {
         };
     }
 
-    private BlockPos pos(Spot s) { return origin.offset(s.dx, s.cell.floor() * gap - (s.glass() ? 1 : 0), s.dz); }
-
-    private void add(Spot s, Entity e, Vec3 offset) {
-        put(e, pos(s), offset);
-        s.shown.add(e);
-        s.offsets.add(offset);
-        level.addEntity(e);
-    }
-
     private static void put(Entity e, BlockPos at, Vec3 offset) {
         e.setPos(at.getX() + 0.5 + offset.x, at.getY() + offset.y, at.getZ() + 0.5 + offset.z);
         e.setOldPosAndRot();
     }
 
-    private static void clear(Spot s) {
-        s.shown.forEach(Entity::discard);
-        s.shown.clear();
-        s.offsets.clear();
+    private void clear(Spot s) {
+        scene = null;
+        s.marks.clear();
         if (s.label != null) s.label.discard();
         s.label = null;
         s.ghost = null;

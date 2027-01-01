@@ -22,12 +22,6 @@ final class Marker {
 
     private Marker() {}
 
-    /** Text lying flat, its top pointing in dir. */
-    static Entity flat(ClientLevel level, String text, int color, float size, int dir) {
-        Quaternionf turn = new Quaternionf().rotateY((float) Math.toRadians(-90 * dir)).rotateX((float) Math.toRadians(-90));
-        return text(level, text, color, turn.transform(new Vector3f(-0.0125f * size, -0.125f * size, 0)), turn, size, "fixed", 0);
-    }
-
     /** Text that always faces the player. */
     static Entity label(ClientLevel level, String text, int color) {
         return text(level, text, color, new Vector3f(), new Quaternionf(), 0.45f, "center", 0x90000000);
