@@ -75,13 +75,6 @@ def build(pages, changelog):
 <h2>Version {version}</h2>
 <p>The latest, from {date}. Click the file for the Minecraft version you play on.</p>
 {new}
-<h3>How to install</h3>
-<ol>
-<li>Install <a href="https://fabricmc.net/use/installer/">Fabric Loader</a>.</li>
-<li>Put <a href="https://modrinth.com/mod/fabric-api">Fabric API</a> and the .jar from here in your mods folder.</li>
-<li>Delete the older Factory Blueprints .jar if you have one.</li>
-<li>Start the game and press F7.</li>
-</ol>
 </div>
 {links(jars)}
 </section>""")
