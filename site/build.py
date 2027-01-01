@@ -39,15 +39,16 @@ def files(release):
     for asset in release["assets"]:
         name = JAR.fullmatch(asset["name"])
         if name:
-            found.append((name[1], asset["browser_download_url"], asset["name"]))
+            found.append((name[1], asset["browser_download_url"], asset["name"], asset["size"]))
     return sorted(found, key=lambda f: number(f[0]), reverse=True)
 
 
-def links(jars, label):
+def links(jars):
     items = "\n".join(
-        f'<li><a href="{escape(url)}" aria-label="Download {escape(name)}">{mc}{label}</a></li>' for mc, url, name in jars
+        f'<li><a href="{escape(url)}"><b>{mc}</b> <span class="jar">{escape(name)}</span> <small>{round(size / 1024)} KB</small></a></li>'
+        for mc, url, name, size in jars
     )
-    return f'<ul class="files">\n{items}\n</ul>'
+    return f'<div class="files">\n<p>Minecraft</p>\n<ul>\n{items}\n</ul>\n</div>'
 
 
 def points(texts):
@@ -66,37 +67,32 @@ def build(pages, changelog):
         date = f"{day.day} {day:%B %Y}"
         texts = changes(changelog, version)
         jars = files(release)
+        new = f"<h3>New in {version}</h3>\n<ul>{points(texts)}</ul>" if texts else ""
         if not parts:
             latest = jars[0]
             parts.append(f"""<section class="release" id="latest">
+<div class="about">
 <h2>Version {version}</h2>
-<p>The latest, from {date}. Pick the Minecraft version you play on.</p>
-{links(jars, "<span>Download</span>")}
-<div class="below">
-<div>
+<p>The latest, from {date}. Click the file for the Minecraft version you play on.</p>
+{new}
 <h3>How to install</h3>
 <ol>
 <li>Install <a href="https://fabricmc.net/use/installer/">Fabric Loader</a>.</li>
-<li>Put <a href="https://modrinth.com/mod/fabric-api">Fabric API</a> and the file from here in your <code>mods</code> folder.</li>
-<li>Delete the older Factory Blueprints file if you have one.</li>
+<li>Put <a href="https://modrinth.com/mod/fabric-api">Fabric API</a> and the .jar from here in your mods folder.</li>
+<li>Delete the older Factory Blueprints .jar if you have one.</li>
 <li>Start the game and press F7.</li>
 </ol>
 </div>
-<div>
-<h3>New in {version}</h3>
-<ul>{points(texts)}</ul>
-</div>
-</div>
+{links(jars)}
 </section>""")
         else:
-            parts.append(f"""<section class="old">
-<div>
+            parts.append(f"""<section class="release">
+<div class="about">
 <h2>Version {version}</h2>
 <p>{date}</p>
+{new}
 </div>
-<ul class="changes">{points(texts)}</ul>
-<h3>Download for Minecraft</h3>
-{links(jars, "")}
+{links(jars)}
 </section>""")
     page = (SITE / "page.html").read_text("utf-8")
     for key, value in {"REPO": REPO, "MC": latest[0], "JAR": escape(latest[1]), "RELEASES": "\n".join(parts)}.items():
