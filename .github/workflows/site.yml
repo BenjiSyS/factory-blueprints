@@ -1,7 +1,5 @@
 name: Download page
 on:
-  release:
-    types: [published, edited, deleted]
   push:
     branches: [main]
     paths: [site/**, CHANGELOG.md, .github/workflows/site.yml]

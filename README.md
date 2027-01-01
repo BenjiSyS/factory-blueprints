@@ -113,7 +113,7 @@ One source for 15 Minecraft versions, with [Stonecutter](https://stonecutter.kik
 
 **The report program.** `server/` listens on `127.0.0.1` only and appends to one text file. This is the first version. The one that runs now also shows the reports on a public page and is not in this repository. It checks every field, limits the size and allows 5 reports an hour per sender and 60 in total. The sender's address is only used for that count, in memory. `cargo test` runs its tests, `blueprint-reports.service` is the locked-down systemd service. Player names in reports are what the sender says, nothing proves them.
 
-**Download page.** `site/build.py` makes it from the releases and `CHANGELOG.md`. GitHub runs it after every release.
+**Download page.** `site/build.py` makes it from the releases and `CHANGELOG.md`. `tools/release.sh` starts it on GitHub after every release.
 
 **Release.** Raise `mod.version`, write the changes in `CHANGELOG.md`, run `tools/test-all.sh`, commit, run `tools/release.sh`.
 

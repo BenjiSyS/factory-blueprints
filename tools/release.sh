@@ -23,3 +23,4 @@ rm -f jars/*.jar
 [ "$(ls jars/factory-blueprints-"$version"+*.jar | wc -l)" = "$count" ] || stop "Not $count jars in jars/"
 git push origin HEAD:main
 gh release create "v$version" jars/*.jar --target "$(git rev-parse HEAD)" --title "$title" --notes-file build/notes.md --latest
+gh workflow run site.yml --ref main # puts the new version on the download page
