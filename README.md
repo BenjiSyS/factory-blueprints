@@ -69,7 +69,7 @@ Press **F7**, click **Bug / feature** at the bottom right, write it down and cli
 ## What the mod sends
 
 - When you join a world it asks GitHub if there is a newer version. Once an hour at most. It never downloads or installs anything.
-- When you click **Send** on a report, it sends your text, whether it is a bug or an idea, your player name and the mod version. The time is added when it arrives. **What you write is public:** everybody can read it at https://blueprints.benjiserver.com. Your player name is shown with it, your IP address is not. When you have sent a report, the mod asks that page each time you join whether it is done.
+- When you click **Send** on a report, it sends your text, whether it is a bug or an idea, your player name and the mod version. The time is added when it arrives. **What you write is public:** it goes on a page that everybody with the link can read. Your player name is shown with it, your IP address is not. When you have sent a report, the mod asks that page each time you join whether it is done.
 
 That is all.
 
