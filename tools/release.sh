@@ -17,7 +17,7 @@ gh release view "v$version" > /dev/null 2>&1 && stop "v$version is already out"
 title="$(sed -n "s/^## \($version - .*\)/\1/p" CHANGELOG.md | tr -d '\r')"
 [ -n "$title" ] || stop "No '## $version - ...' in CHANGELOG.md"
 awk -v v="## $version - " 'index($0, v) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > build/notes.md
-printf '\n**Which file?** Take the one that ends with your Minecraft version. You also need [Fabric API](https://modrinth.com/mod/fabric-api).\n' >> build/notes.md
+printf '\n**Which file?** Take the one that ends with your Minecraft version, or use the [download page](https://benjisys.github.io/factory-blueprints/). You also need [Fabric API](https://modrinth.com/mod/fabric-api).\n' >> build/notes.md
 rm -f jars/*.jar
 ./gradlew collect --console=plain -q
 [ "$(ls jars/factory-blueprints-"$version"+*.jar | wc -l)" = "$count" ] || stop "Not $count jars in jars/"
