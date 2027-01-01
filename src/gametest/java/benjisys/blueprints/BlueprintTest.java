@@ -53,6 +53,7 @@ public final class BlueprintTest implements FabricClientGameTest {
             if ("floors".equals(System.getenv("BLUEPRINT_PART"))) { floors(world); return; }
             if ("wiki".equals(System.getenv("BLUEPRINT_PART"))) { wiki(world); return; }
             if ("size".equals(System.getenv("BLUEPRINT_PART"))) { size(world); return; }
+            if ("packs".equals(System.getenv("BLUEPRINT_PART"))) { packs(world); return; }
             if ("click".equals(System.getenv("BLUEPRINT_PART"))) {
                 game.runOnClient(mc -> mod.addFiles(List.of(FILES.resolve("compact-warp-core.json"))));
                 easyPlace(world);
@@ -60,6 +61,7 @@ public final class BlueprintTest implements FabricClientGameTest {
                 boxes(world);
                 return;
             }
+            packs(world);
             online();
             press("f7");
             game.waitForScreen(MenuScreen.class);
@@ -283,6 +285,38 @@ public final class BlueprintTest implements FabricClientGameTest {
             game.runOnClient(mc -> mod.remove(big));
         }
         System.out.println("BLUEPRINT ALL CHECKS PASSED");
+    }
+
+    /** Joining the server: its pack comes in while the blueprint is already on the screen. */
+    private void packs(TestSingleplayerContext world) {
+        game.runOnClient(mc -> { mod.addFiles(List.of(FILES.resolve("compact-warp-core-mk1.json"))); mod.startPlacing("compact-warp-core-mk1.json", 0); });
+        game.waitTicks(10);
+        press("f8");
+        game.waitTicks(20);
+        world.getServer().runCommand("tp @a 4.5 -52 -6 0 45");
+        for (boolean on : new boolean[] {false, true}) {
+            Runnable before = game.computeOnClient(mc -> Ghosts.snapshotForTest());
+            java.util.concurrent.CompletableFuture<Void> done = game.computeOnClient(mc -> {
+                java.util.List<String> ids = new java.util.ArrayList<>(mc.getResourcePackRepository().getSelectedIds());
+                ids.remove("file/server-pack.zip");
+                if (on) ids.add("file/server-pack.zip");
+                mc.getResourcePackRepository().setSelected(ids);
+                return mc.reloadResourcePacks();
+            });
+            game.waitFor(mc -> done.isDone(), 2400);
+            game.waitTicks(60);
+            game.takeScreenshot("0-pack-" + (on ? "on" : "off"));
+            is("the machines use the textures of now, pack " + on, game.computeOnClient(mc -> Ghosts.upToDate()));
+            if (on) {
+                game.runOnClient(mc -> {
+                    before.run();
+                    is("the old atlas has different coordinates", !Ghosts.upToDate());
+                });
+                game.waitTicks(3);
+                is("drawing replaces meshes made during pack loading", game.computeOnClient(mc -> Ghosts.upToDate()));
+            }
+        }
+        for (Saved.Placement p : here()) game.runOnClient(mc -> mod.remove(p));
     }
 
     /** Right clicks on ghosts with a real mouse button. The server here is a plain one, so machines become their vanilla blocks. */
@@ -690,12 +724,13 @@ public final class BlueprintTest implements FabricClientGameTest {
 
     /** A whole plot of 129 by 129: the game has to stay smooth while you place it and while it stands. */
     private void size(TestSingleplayerContext world) {
-        game.runOnClient(mc -> { mod.addFiles(List.of(FILES.resolve("warp-core-129.json"))); mc.options.enableVsync().set(false); mc.options.framerateLimit().set(260); });
+        String plot = "warp-core-129-full.json";
+        game.runOnClient(mc -> { mod.addFiles(List.of(FILES.resolve(plot))); mc.options.enableVsync().set(false); mc.options.framerateLimit().set(260); });
         world.getServer().runCommand("tp @a 0.5 -58.5 -0.5 0 30");
         game.waitTicks(60);
         double empty = frame("nothing");
         long begin = System.nanoTime();
-        game.runOnClient(mc -> mod.startPlacing("warp-core-129.json", 0));
+        game.runOnClient(mc -> mod.startPlacing(plot, 0));
         game.waitTicks(1);
         System.out.println("BLUEPRINT size: picking it takes " + (System.nanoTime() - begin) / 1_000_000 + " ms");
         game.waitTicks(20);
@@ -707,6 +742,8 @@ public final class BlueprintTest implements FabricClientGameTest {
         press("f8");
         game.waitTicks(20);
         Saved.Placement p = here().get(0);
+        Blueprint full = print(p);
+        is("the size test needs the full 129 by 129 plot", full.width() == 129 && full.depth() == 129);
         world.getServer().runCommand("tp @a " + (p.x + 64) + " " + (p.y + 1.5) + " " + (p.z + 64) + " 0 15");
         game.waitTicks(40);
         double middle = frame("middle");

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.4 - Right colours after joining
+
+**Fixed**
+- **Machines and arrows no longer get wrong colours and textures when you join the server.** The mod drew the blueprint while the server's pack was still loading and kept using the old textures afterwards.
+
 ## 1.5.3 - Hear when your report is done
 
 **New**

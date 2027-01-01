@@ -121,6 +121,39 @@ public final class Ghosts {
 
     static void clearCache() { MESHES.clear(); }
 
+    /** The texture and the model of the white block that MESHES was made with. */
+    private static Object texture, model;
+
+    /** The game goes on drawing while it loads a pack and swaps textures and models only at the end, so what was remembered until then points at the wrong places. */
+    private static void forgetOld() {
+        Object t = sprite(new JsonObject(), "minecraft:block/snow"), m = quads(WHITE).stream().findFirst().orElse(null);
+        if (t == texture && m == model) return;
+        texture = t; model = m;
+        MESHES.clear();
+    }
+
+    /** Reproduce a draw with the old atlas after the pack-list refresh has already run. */
+    static Runnable snapshotForTest() {
+        Map<Object, Mesh> old = Map.copyOf(MESHES);
+        Object oldTexture = texture, oldModel = model;
+        return () -> {
+            texture = oldTexture;
+            model = oldModel;
+            MESHES.clear();
+            MESHES.putAll(old);
+        };
+    }
+
+    /** For the test: whether everything remembered is still what the game would draw now. */
+    static boolean upToDate() {
+        return !MESHES.isEmpty() && MESHES.entrySet().stream().allMatch(e -> {
+            List<Face> now = e.getKey() instanceof Thing t ? mesh(t) : mesh((BlockState) e.getKey()), old = e.getValue().all;
+            if (now.size() != old.size()) return false;
+            for (int i = 0; i < now.size(); i++) if (!java.util.Arrays.equals(now.get(i).at, old.get(i).at)) return false;
+            return true;
+        });
+    }
+
     static void register(Supplier<Scene> scene) {
         //? if >=26.1 {
         LevelRenderEvents.COLLECT_SUBMITS.register(c -> {
@@ -174,6 +207,7 @@ public final class Ghosts {
     }
 
     private static void draw(Scene scene, Vec3 eye, Out out) {
+        forgetOld();
         Vector3f look = look();
         List<Seen> seen = scene.ghosts.isEmpty() ? List.of() : pick(scene.ghosts, eye, look);
         List<Mark> marks = near(scene.marks, Mark::at, MARKS, eye, look);
@@ -477,7 +511,7 @@ public final class Ghosts {
         *///?}
     }
 
-    private static List<Face> mesh(BlockState state) {
+    private static List<BakedQuad> quads(BlockState state) {
         List<BakedQuad> quads = new ArrayList<>();
         //? if >=26.1 {
         List<BlockStateModelPart> parts = new ArrayList<>();
@@ -496,8 +530,12 @@ public final class Ghosts {
         quads.addAll(p.getQuads(state, null, RandomSource.create(0)));
         for (Direction d : Direction.values()) quads.addAll(p.getQuads(state, d, RandomSource.create(0)));
         *///?}
+        return quads;
+    }
+
+    private static List<Face> mesh(BlockState state) {
         List<Face> faces = new ArrayList<>();
-        for (BakedQuad quad : quads) {
+        for (BakedQuad quad : quads(state)) {
             float[] q = corners(quad);
             Vector3f a = new Vector3f(q[10] - q[0], q[11] - q[1], q[12] - q[2]), b = new Vector3f(q[15] - q[5], q[16] - q[6], q[17] - q[7]), out = a.cross(b);
             if (out.lengthSquared() < 1e-9f) continue;
