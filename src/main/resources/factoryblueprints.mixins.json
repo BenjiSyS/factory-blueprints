@@ -1,1 +1,1 @@
-{"required":true,"package":"benjisys.blueprints.mixin","compatibilityLevel":"JAVA_21","client":["TextDisplayAccess","UseItem"${world_draw}],"injectors":{"defaultRequire":1}}
+{"required":true,"package":"benjisys.blueprints.mixin","compatibilityLevel":"JAVA_21","client":["TextDisplayAccess"${world_draw}],"injectors":{"defaultRequire":1}}

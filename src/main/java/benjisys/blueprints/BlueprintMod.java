@@ -82,7 +82,6 @@ public final class BlueprintMod implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         Ghosts.register(this::scene);
         floating.register();
-        EasyPlace.start(this);
         Online.register(this);
     }
 
@@ -112,7 +111,6 @@ public final class BlueprintMod implements ClientModInitializer {
             floor = -1;
             return;
         }
-        EasyPlace.tick(mc);
         while (menu.consumeClick()) {
             if (placing != null) { stopPlacing(); say("Placing cancelled"); }
             else mc.setScreenAndShow(new MenuScreen(this));
@@ -342,21 +340,6 @@ public final class BlueprintMod implements ClientModInitializer {
         saved.save(saveFile);
         clearOverlays();
         dropPreview();
-    }
-
-    boolean clicks() { return saved.easyPlace && !hidden && placing == null; }
-
-    void switchEasy() {
-        saved.easyPlace = !saved.easyPlace;
-        saved.save(saveFile);
-    }
-
-    /** The missing machines on this line, nearest first. */
-    List<Overlay.Target> targets(Vec3 from, Vec3 to, BlockPos beside) {
-        List<Overlay.Target> out = new ArrayList<>();
-        for (Overlay o : overlays.values()) if (o.in(Minecraft.getInstance().level)) o.targets(from, to, beside, out);
-        out.sort(java.util.Comparator.comparingDouble(Overlay.Target::distance));
-        return out;
     }
 
     /** The machines you carry. */

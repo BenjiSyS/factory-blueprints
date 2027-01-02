@@ -3,7 +3,6 @@ package benjisys.blueprints;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
-import com.google.gson.annotations.SerializedName;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,9 +53,6 @@ final class Saved {
     /** Blocks from one floor up to the next: the machine, two free blocks to walk and build in, the glass. */
     static final int MIN_GAP = 4;
     int floorGap = MIN_GAP;
-    /** Right click on a ghost places that machine. */
-    @SerializedName(value = "easyPlace", alternate = "clickPlace")
-    boolean easyPlace;
     /** Show what is left once this few percent of a blueprint are left. */
     boolean showLast = true;
     int lastPercent = 10;

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.1 - Settings button
+
+**New**
+- **Settings has its own button in the F7 menu.** It is at the bottom left. The cogwheel at the top still works too.
+
+**Changed**
+- **Easy place is gone.** The mod shows you what goes where and checks it. It never places a block for you. Your blueprints and other settings stay as they are.
+
 ## 1.6.0 - Your colours, keys and lists
 
 **New**
@@ -30,7 +38,7 @@
 - **A baby blue edge around every machine you still have to place.** It follows the real shape of the machine, not a box around it.
 - **No arrow over a machine that stands right.** Take the machine away and the arrow comes back. The blue arrow stays on the few machines where the mod can not see the direction.
 - **Blueprints from the [FactoryMC wiki](https://factorymc-wiki.netlify.app/#factory) work completely.** Draw your factory there, export the `.json` file and drop it on the F7 menu like any other.
-- **Particle Collider, Quantum Printer, Time Forge and Reality Engine look like themselves.** They were a yellow glass block. Now you see the real machine in its real size, turned the right way, and the mod knows which ground it covers. It no longer says something is in the way there. Easy place leaves these four to you.
+- **Particle Collider, Quantum Printer, Time Forge and Reality Engine look like themselves.** They were a yellow glass block. Now you see the real machine in its real size, turned the right way, and the mod knows which ground it covers. It no longer says something is in the way there.
 - **Right click "Last at: % left" to go down.** Left click still goes up.
 
 **Better**
@@ -39,14 +47,11 @@
 ## 1.5.1 - Show only what you are building
 
 **New**
-- **Show only the items you pick.** Open the list of a placed blueprint and click **Show only** next to an item. Everything else disappears until you click **Show all**. Pick more than one if you like. Every blueprint remembers its own choice, and easy place leaves hidden machines alone.
+- **Show only the items you pick.** Open the list of a placed blueprint and click **Show only** next to an item. Everything else disappears until you click **Show all**. Pick more than one if you like. Every blueprint remembers its own choice.
 
 **Better**
 - **Pick a floor with Up or Down and you see only that floor.** The other floors used to stay as faint shapes, right in front of what you were building.
-- **Easy place takes any conveyor.** It uses the fastest one you carry, even when the blueprint asks for another one. The shopping list counts them too. A slower conveyor no longer counts as a wrong block. Look at it and the mod tells you it is slower than planned.
-
-**Fixed**
-- **Easy place could get stuck on one machine**, like the Amethyst Generator, and keep asking you to face the wrong way. The mod tried to learn directions from what you placed, and turning a machine by hand taught it nonsense. It no longer guesses.
+- **The shopping list counts any conveyor.** A slower conveyor no longer counts as a wrong block. Look at it and the mod tells you it is slower than planned.
 
 ## 1.5.0 - Tell me what is broken
 
@@ -62,4 +67,4 @@ The first public version. The whole source is on GitHub now.
 - **Frames disappear the moment you fix something.** Before, a purple box could stay for up to a minute while the server was slow.
 - F10 hides the drawings but keeps your lists on screen.
 
-**From before the public release:** easy place, show last, towers with floors, the shopping list and support from 1.21.4 to 26.4.1.
+**From before the public release:** show last, towers with floors, the shopping list and support from 1.21.4 to 26.4.1.

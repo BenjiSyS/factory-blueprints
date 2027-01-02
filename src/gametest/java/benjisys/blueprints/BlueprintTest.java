@@ -55,9 +55,9 @@ public final class BlueprintTest implements FabricClientGameTest {
             if ("size".equals(System.getenv("BLUEPRINT_PART"))) { size(world); return; }
             if ("packs".equals(System.getenv("BLUEPRINT_PART"))) { packs(world); return; }
             if ("settings".equals(System.getenv("BLUEPRINT_PART"))) { settings(world); return; }
-            if ("click".equals(System.getenv("BLUEPRINT_PART"))) {
+            if ("hide".equals(System.getenv("BLUEPRINT_PART"))) {
                 game.runOnClient(mc -> mod.addFiles(List.of(FILES.resolve("compact-warp-core.json"))));
-                easyPlace(world);
+                hiding(world);
                 lastOnes(world);
                 boxes(world);
                 return;
@@ -258,7 +258,7 @@ public final class BlueprintTest implements FabricClientGameTest {
             is("until it is turned off", game.computeOnClient(mc -> mod.floating.todo() == null));
 
             settings(world);
-            easyPlace(world);
+            hiding(world);
             lastOnes(world);
             boxes(world);
             floors(world);
@@ -302,6 +302,16 @@ public final class BlueprintTest implements FabricClientGameTest {
         world.getServer().runCommand("tp @a " + (p.x + 4.5) + " " + (p.y + 7) + " " + (p.z - 4) + " 0 50");
 
         // colours: the wheel, a hex code, nonsense, and back
+        press("f7");
+        game.waitForScreen(MenuScreen.class);
+        is("a button at the bottom and a cogwheel", game.computeOnClient(mc -> screen(mc).children().stream().filter(c -> c instanceof Plate b && b.getMessage().getString().equals("Settings")).count()) == 2);
+        clickAt(game.computeOnClient(mc -> {
+            Plate gear = screen(mc).children().stream().filter(c -> c instanceof Plate b && b.icon != null).map(c -> (Plate) c).findFirst().orElseThrow();
+            double scale = mc.getWindow().getGuiScale();
+            return new double[] {(gear.getX() + gear.getWidth() / 2.0) * scale, (gear.getY() + gear.getHeight() / 2.0) * scale};
+        }), InputConstants.MOUSE_BUTTON_LEFT);
+        click("Building");
+        game.runOnClient(mc -> mc.setScreenAndShow(null));
         press("f7");
         game.waitForScreen(MenuScreen.class);
         click("Settings");
@@ -505,8 +515,8 @@ public final class BlueprintTest implements FabricClientGameTest {
         for (Saved.Placement p : here()) game.runOnClient(mc -> mod.remove(p));
     }
 
-    /** Right clicks on ghosts with a real mouse button. The server here is a plain one, so machines become their vanilla blocks. */
-    private void easyPlace(TestSingleplayerContext world) {
+    /** A right click is the game's own, a slower conveyor counts, and hidden items are not shown. */
+    private void hiding(TestSingleplayerContext world) {
         world.getServer().runCommand("tp @a 0.5 -58.5 -0.5 0 60");
         game.waitTicks(10);
         game.runOnClient(mc -> mod.startPlacing("compact-warp-core.json", 0));
@@ -514,136 +524,22 @@ public final class BlueprintTest implements FabricClientGameTest {
         press("f8");
         game.waitTicks(12);
         Saved.Placement p = here().get(0);
-        Blueprint.Cell c = print(p).cells().stream().filter(q -> q.name() != null && q.z() == 0 && PackMap.type(q.name()).equals("crusher")).findFirst()
-                .orElseGet(() -> print(p).cells().stream().filter(q -> q.name() != null && PackMap.type(q.name()).equals("crusher")).findFirst().orElseThrow());
+        List<Blueprint.Cell> all = print(p).cells().stream().filter(k -> k.name() != null).toList();
+        Blueprint.Cell c = all.stream().filter(q -> PackMap.type(q.name()).equals("crusher")).min(java.util.Comparator.comparingInt(Blueprint.Cell::z)).orElseThrow();
         BlockPos b = at(p, c.x(), c.z(), 0);
+
+        // the mod never places anything: an empty hand stays empty and the machine stays in the inventory
         world.getServer().runCommand("gamemode survival @a");
         world.getServer().runCommand("clear @a");
-        aim(world, b, c.dir());
-        rightClick();
-        is("off: nothing is placed", air(b));
-
-        press("f7");
-        game.waitForScreen(MenuScreen.class);
-        click("Settings");
-        click("Building");
-        click("Easy place");
-        game.takeScreenshot("17-settings-building");
-        game.runOnClient(mc -> mc.setScreenAndShow(null));
-        game.waitTicks(3);
-        give(world, "gen_star", "sea_lantern", 1);
-        game.waitTicks(5);
-        is("setting is on", game.computeOnClient(mc -> mod.saved.easyPlace));
-        rightClick();
-        is("no such machine: nothing is placed", air(b) && holding() != null && holding().type().equals("star"));
-
-        // fill the hotbar so the machine lands in the inventory behind it
-        for (int i = 1; i < 9; i++) world.getServer().runCommand("item replace entity @a hotbar." + i + " with stone 1");
-        world.getServer().runCommand("item replace entity @a hotbar.3 with air");
         world.getServer().runCommand("item replace entity @a inventory.5 with grindstone[custom_model_data={strings:[\"factorymc:crusher_1\"]}] 2");
-        aim(world, b, c.dir() + 1);
-        rightClick();
-        is("wrong way: nothing is placed", air(b));
         aim(world, b, c.dir());
-        game.takeScreenshot("18-before-click");
         rightClick();
-        is("placed on the ghost from the inventory", block(b).equals("grindstone"));
-        is("it is in the main hand, one used", holding().type().equals("crusher") && game.computeOnClient(mc -> mc.player.getMainHandItem().getCount()) == 1);
-        is("the free hotbar slot was used", game.computeOnClient(mc -> selected(mc)) == 3);
-        String there = world.getServer().computeOnServer(s -> s.overworld().getBlockState(b).getBlock().getDescriptionId());
-        is("the server has it too: " + there, there.contains("grindstone"));
-        game.takeScreenshot("19-after-click");
-
-        // from the hotbar, with something else in the hand, and never twice
-        world.getServer().runCommand("setblock " + b.getX() + " " + b.getY() + " " + b.getZ() + " air");
-        game.runOnClient(mc -> EasyPlace.select(mc.player.getInventory(), 0));
-        game.waitTicks(15);
-        rightClick();
-        is("placed from the hotbar", block(b).equals("grindstone"));
-        is("no more left", game.computeOnClient(mc -> mc.player.getInventory().countItem(net.minecraft.world.item.Items.GRINDSTONE)) == 0);
-
-        // out of reach
-        world.getServer().runCommand("setblock " + b.getX() + " " + b.getY() + " " + b.getZ() + " air");
-        give(world, "crusher_1", "grindstone", 1);
-        world.getServer().runCommand("tp @a " + (b.getX() + 0.5) + " " + (b.getY() + 9) + " " + (b.getZ() + 0.5) + " " + c.dir() * 90 + " 90");
-        game.waitTicks(2);
-        rightClick();
-        is("too far: nothing is placed", air(b));
-
-        // every kind in the blueprint, the hotbar full: it comes from the inventory and goes where another machine was
-        for (String type : print(p).cells().stream().filter(q -> q.name() != null).map(q -> PackMap.type(q.name())).distinct().toList()) {
-            Blueprint.Cell q = print(p).cells().stream().filter(k -> k.name() != null && PackMap.type(k.name()).equals(type)).findFirst().orElseThrow();
-            net.minecraft.world.item.ItemStack icon = game.computeOnClient(mc -> mod.pack.icon(q.name(), 1));
-            String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(icon.getItem()).toString(), key = icon.get(net.minecraft.core.component.DataComponents.CUSTOM_MODEL_DATA).strings().get(0);
-            BlockPos aimed = at(p, q.x(), q.z(), 0);
-            for (int i = 0; i < 9; i++) world.getServer().runCommand("item replace entity @a hotbar." + i + " with stone 1");
-            world.getServer().runCommand("item replace entity @a hotbar.6 with paper[custom_model_data={strings:[\"factorymc:gen_void\"]}] 1");
-            world.getServer().runCommand("item replace entity @a inventory.20 with " + id + "[custom_model_data={strings:[\"" + key + "\"]}] 1");
-            aim(world, aimed, q.dir());
-            // another one of the same kind and direction may stand nearer in the same line
-            BlockPos to = game.computeOnClient(mc -> {
-                EasyPlace.why = "";
-                var eye = mc.player.getEyePosition();
-                return mod.targets(eye, eye.add(mc.player.getViewVector(1).scale(4.5)), null).stream().filter(t -> t.type().equals(type) && (t.dir() < 0 || t.dir() == q.dir())).findFirst().orElseThrow().at();
-            });
-            rightClick();
-            if (air(to)) System.out.println("BLUEPRINT not placed: " + game.computeOnClient(mc -> EasyPlace.why));
-            System.out.println("BLUEPRINT easy place " + type + " as " + id + ": " + block(to));
-            if (icon.getItem() instanceof net.minecraft.world.item.BlockItem) is(type + " is placed from the inventory", !air(to));
-            is(type + " used the machine's slot", game.computeOnClient(mc -> selected(mc)) == 6);
-            world.getServer().runCommand("setblock " + to.getX() + " " + to.getY() + " " + to.getZ() + " air");
-            game.waitTicks(3);
-        }
-        // two ghosts in one line: the nearer one, or the one you took in the hand yourself
+        is("a right click on a ghost does nothing", air(b) && holding() == null && game.computeOnClient(mc -> mc.player.getInventory().countItem(net.minecraft.world.item.Items.GRINDSTONE)) == 2);
         world.getServer().runCommand("clear @a");
-        int[] nx = {0, -1, 0, 1}, nz = {1, 0, -1, 0};
-        List<Blueprint.Cell> all = print(p).cells().stream().filter(k -> k.name() != null).toList();
-        java.util.function.Function<Blueprint.Cell, Blueprint.Cell> before = k -> all.stream().filter(n -> n.x() == k.x() + nx[k.dir() & 3] && n.z() == k.z() + nz[k.dir() & 3]
-                && n.dir() == k.dir() && !PackMap.type(n.name()).equals(PackMap.type(k.name())) && !PackMap.BELTS.contains(PackMap.type(n.name()))).findFirst().orElse(null);
-        Blueprint.Cell far = all.stream().filter(k -> !PackMap.BELTS.contains(PackMap.type(k.name())) && before.apply(k) != null).findFirst().orElseThrow();
-        Blueprint.Cell near = before.apply(far);
-        System.out.println("BLUEPRINT two in a line: " + near + " " + far);
-        {
-            for (Blueprint.Cell k : List.of(near, far)) {
-                net.minecraft.world.item.ItemStack icon = game.computeOnClient(mc -> mod.pack.icon(k.name(), 1));
-                world.getServer().runCommand("item replace entity @a hotbar." + (k == near ? 1 : 2) + " with " + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(icon.getItem()) + "[custom_model_data={strings:[\"" + icon.get(net.minecraft.core.component.DataComponents.CUSTOM_MODEL_DATA).strings().get(0) + "\"]}] 2");
-            }
-            BlockPos n = at(p, near.x(), near.z(), 0), f = at(p, far.x(), far.z(), 0);
-            game.runOnClient(mc -> EasyPlace.select(mc.player.getInventory(), 2));
-            aim(world, f, far.dir());
-            rightClick();
-            is("the one in the hand is placed", air(n) && !air(f));
-            world.getServer().runCommand("setblock " + f.getX() + " " + f.getY() + " " + f.getZ() + " air");
-            game.runOnClient(mc -> EasyPlace.select(mc.player.getInventory(), 7));
-            game.waitTicks(12);
-            rightClick();
-            is("an empty hand: the nearer one is placed", !air(n) && air(f));
-            world.getServer().runCommand("setblock " + n.getX() + " " + n.getY() + " " + n.getZ() + " air");
-        }
-        // any conveyor will do, the fastest one you carry goes first
-        Blueprint.Cell belt = all.stream().filter(k -> PackMap.type(k.name()).equals("light_conveyor")).findFirst()
-                .orElseGet(() -> all.stream().filter(k -> PackMap.BELTS.indexOf(PackMap.type(k.name())) > 0).findFirst().orElseThrow());
+        world.getServer().runCommand("gamemode spectator @a");
+
+        Blueprint.Cell belt = all.stream().filter(k -> PackMap.BELTS.indexOf(PackMap.type(k.name())) > 0).findFirst().orElseThrow();
         BlockPos bp = at(p, belt.x(), belt.z(), 0);
-        System.out.println("BLUEPRINT planned belt: " + belt);
-        for (List<String> carried : List.of(List.of("Conveyor", "Lightspeed Conveyor", "Fast Conveyor"), List.of("Conveyor", "Fast Conveyor"), List.of("Conveyor"))) {
-            world.getServer().runCommand("clear @a");
-            for (int i = 0; i < carried.size(); i++) {
-                String name = carried.get(i);
-                net.minecraft.world.item.ItemStack icon = game.computeOnClient(mc -> mod.pack.icon(name, 1));
-                world.getServer().runCommand("item replace entity @a " + (i == 0 ? "hotbar.2" : "inventory." + i) + " with " + net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(icon.getItem()) + "[custom_model_data={strings:[\"" + icon.get(net.minecraft.core.component.DataComponents.CUSTOM_MODEL_DATA).strings().get(0) + "\"]}] 2");
-            }
-            game.runOnClient(mc -> EasyPlace.select(mc.player.getInventory(), 7));
-            aim(world, bp, belt.dir());
-            game.waitTicks(12);
-            rightClick();
-            String best = carried.contains("Lightspeed Conveyor") ? "light_conveyor" : carried.contains("Fast Conveyor") ? "fast_conveyor" : "conveyor";
-            is(carried + ": takes " + best, holding() != null && holding().type().equals(best));
-            for (Blueprint.Cell k : all) if (PackMap.BELTS.contains(PackMap.type(k.name()))) world.getServer().runCommand("setblock " + (at(p, k.x(), k.z(), 0).getX()) + " " + bp.getY() + " " + at(p, k.x(), k.z(), 0).getZ() + " air");
-        }
-        world.getServer().runCommand("clear @a");
-        aim(world, bp, belt.dir());
-        rightClick();
-        is("nothing with you: " + game.computeOnClient(mc -> EasyPlace.why), game.computeOnClient(mc -> EasyPlace.why).startsWith("You have no "));
         game.runOnClient(mc -> mc.level.setBlock(bp, mod.pack.show("conveyor", 1, belt.dir()), 2 | 16));
         game.waitTicks(60);
         String slow = game.computeOnClient(mc -> String.valueOf(mod.overlays.get(p).describe(bp)));
@@ -651,9 +547,7 @@ public final class BlueprintTest implements FabricClientGameTest {
         game.runOnClient(mc -> mc.level.setBlock(bp, Blocks.AIR.defaultBlockState(), 2 | 16));
         game.waitTicks(3);
 
-        world.getServer().runCommand("clear @a");
-
-        // the items you hide are not shown, and easy place leaves them alone
+        // the items you hide are not shown
         String crusher = c.name(), star = "Star Generator";
         long crushers = all.stream().filter(k -> k.name().equals(crusher)).count(), stars = all.stream().filter(k -> k.name().equals(star)).count();
         java.util.function.IntSupplier drawn = () -> game.computeOnClient(mc -> mod.overlays.get(p).scene().ghosts().size());
@@ -678,20 +572,14 @@ public final class BlueprintTest implements FabricClientGameTest {
         game.waitTicks(3);
         game.takeScreenshot("19d-list-two-hidden");
         game.runOnClient(mc -> mc.setScreenAndShow(null));
-        give(world, "crusher_1", "grindstone", 1);
-        aim(world, b, c.dir());
         game.waitTicks(12);
-        rightClick();
-        is("a hidden machine is not placed", air(b));
         is("saved", game.computeOnClient(mc -> Saved.load(FabricLoader.getInstance().getConfigDir().resolve("factory-blueprints.json")).placements.stream().anyMatch(q -> q.hide.equals(java.util.Set.of(crusher, star)))));
         game.runOnClient(mc -> mod.hide(p, null));
         game.waitTicks(12);
         is("everything is back", drawn.getAsInt() == whole);
-        world.getServer().runCommand("clear @a");
-        game.runOnClient(mc -> { mod.switchEasy(); mod.remove(p); });
-        world.getServer().runCommand("gamemode spectator @a");
+        game.runOnClient(mc -> mod.remove(p));
         game.waitTicks(5);
-        System.out.println("BLUEPRINT easy place works");
+        System.out.println("BLUEPRINT hiding works");
     }
 
     /** Nearly done: the last machines glow red and stand in the panel. */
@@ -790,30 +678,6 @@ public final class BlueprintTest implements FabricClientGameTest {
         is("only floor 2 is drawn", ghosts.size() == machines + glass && ghosts.stream().allMatch(g -> g.at().getY() == p.y + 4 || g.at().getY() == p.y + 3));
         is("two free blocks between a machine and the glass above", ghosts.stream().noneMatch(g -> g.at().getY() == p.y + 1 || g.at().getY() == p.y + 2));
         game.takeScreenshot("24-tower-floor-2");
-
-        // easy place builds the glass sideways from a block that stands there, then a machine on it
-        game.runOnClient(mc -> mod.switchEasy());
-        world.getServer().runCommand("gamemode survival @a");
-        world.getServer().runCommand("clear @a");
-        BlockPos edge = new BlockPos(p.x + 8, p.y + 3, p.z);
-        world.getServer().runCommand("fill " + edge.getX() + " " + edge.getY() + " " + (edge.getZ() - 3) + " " + edge.getX() + " " + edge.getY() + " " + (edge.getZ() - 1) + " glass");
-        world.getServer().runCommand("give @a glass 2");
-        world.getServer().runCommand("gamemode creative @a");
-        world.getServer().runCommand("tp @a " + (edge.getX() + 0.5) + " " + (edge.getY() + 1) + " " + (edge.getZ() - 0.3) + " 0 70");
-        game.waitTicks(12);
-        rightClick();
-        is("glass in the air is not placed without a block to aim at", air(edge));
-        world.getServer().runCommand("setblock " + edge.getX() + " " + (edge.getY() - 1) + " " + edge.getZ() + " stone");
-        game.waitTicks(12);
-        rightClick();
-        is("glass is placed: " + block(edge), block(edge).equals("glass"));
-        world.getServer().runCommand("tp @a " + (edge.getX() + 0.5) + " " + (edge.getY() + 1) + " " + (edge.getZ() - 1.5) + " 0 25");
-        game.waitTicks(12);
-        game.takeScreenshot("24b-tower-builder-view");
-        world.getServer().runCommand("fill " + p.x + " " + (p.y + 2) + " " + (p.z - 3) + " " + (p.x + 16) + " " + (p.y + 3) + " " + (p.z + 13) + " air");
-        world.getServer().runCommand("clear @a");
-        world.getServer().runCommand("gamemode spectator @a");
-        game.runOnClient(mc -> mod.switchEasy());
 
         // everything built, once the server's last block changes have arrived
         game.waitTicks(20);
@@ -1016,14 +880,6 @@ public final class BlueprintTest implements FabricClientGameTest {
         double x = b.getX() + 0.5 + back[d * 2], z = b.getZ() + 0.5 + back[d * 2 + 1];
         world.getServer().runCommand("tp @a " + x + " " + b.getY() + " " + z + " " + ((d * 90 + 180) % 360) + " 33");
         game.waitTicks(12);
-    }
-
-    private static int selected(net.minecraft.client.Minecraft mc) {
-        //? if >=1.21.5 {
-        return mc.player.getInventory().getSelectedSlot();
-        //?} else {
-        /*return mc.player.getInventory().selected;
-        *///?}
     }
 
     private void rightClick() {

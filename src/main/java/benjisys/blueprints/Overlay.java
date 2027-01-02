@@ -13,7 +13,6 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** Draws one blueprint in the world and compares it with the blocks that are there. */
@@ -27,9 +26,6 @@ final class Overlay {
     private static final int SETTLE = 30, PATIENCE = 1200;
     /** From this many spots on, those further away than NEAR are looked at every STEPS ticks. */
     private static final int MANY = 2000, NEAR = 16, STEPS = 8;
-
-    /** A machine that still has to be placed. dir is -1 when it has none. */
-    record Target(BlockPos at, String type, String name, int mk, int dir, double distance) {}
 
     /** A machine that is not standing right yet. */
     record Left(BlockPos at, Blueprint.Cell cell, Status status) {}
@@ -330,25 +326,6 @@ final class Overlay {
             return label(s).replace("\n", " | ") + (s.type != null && hasDirection(s) ? " | pushes " + SIDES[s.dir] : "");
         }
         return null;
-    }
-
-    /** The missing machines on this line. Missing glass at beside, where a normal click would build, has distance 0. */
-    void targets(Vec3 from, Vec3 to, BlockPos beside, List<Target> out) {
-        for (Spot s : spots) {
-            // Where the server wants the click for a big machine is not known, so those are placed by hand.
-            if (s.type == null || s.faded || Big.of(s.cell.name()) != null) continue;
-            BlockPos at = s.at;
-            if (s.glass() && at.equals(beside) && level.getBlockState(at).isAir()) {
-                out.add(new Target(at, s.type, s.cell.name(), s.cell.mk(), -1, 0));
-                continue;
-            }
-            // A machine of a tower waits for its glass, so it is not in the way while you build that.
-            if (print.floors() > 1 && !s.glass() && level.getBlockState(at.below()).isAir()) continue;
-            AABB box = new AABB(at).setMaxY(at.getY() + Math.clamp(pack.height(s.type, s.cell.mk()), 0.1f, 1f));
-            Vec3 hit = box.clip(from, to).orElse(null);
-            if (hit == null || !level.getBlockState(at).isAir()) continue;
-            out.add(new Target(at, s.type, s.cell.name(), s.cell.mk(), hasDirection(s) ? s.dir : -1, from.distanceTo(hit)));
-        }
     }
 
     /** What is left, once it is few enough. Empty before that and when all is done. */

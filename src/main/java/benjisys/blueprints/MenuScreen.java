@@ -96,7 +96,7 @@ final class MenuScreen extends SteelScreen {
     void buildFoot() {
         Saved s = mod.saved;
         int third = (w - 28) / 3, a = x + 10, b = x + 14 + third, c = x + 18 + third * 2, low = footY + 24;
-        plate("Easy place: " + (s.easyPlace ? "on" : "off"), s.easyPlace ? "button_green" : "button", a, footY, third, 20, () -> { mod.switchEasy(); refresh(); });
+        plate("Settings", "button", a, footY, third, 20, () -> net.minecraft.client.Minecraft.getInstance().setScreenAndShow(new SettingsScreen(this, mod)));
         plate("Show last: " + (s.showLast ? "on" : "off"), s.showLast ? "button_green" : "button", b, footY, third, 20, () -> { mod.switchLast(); refresh(); });
         plate("Last at: " + s.lastPercent + "% left", "button", c, footY, third, 20, () -> { mod.nextPercent(false); refresh(); }).back = () -> { mod.nextPercent(true); refresh(); };
         plate("Open folder", "button", a, low, third, 20, this::openFolder);

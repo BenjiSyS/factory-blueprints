@@ -37,7 +37,7 @@ Works on 1.21.4 to 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1.
 | K | Shopping list on or off |
 | Up / Down | Show one floor of a tower at a time |
 
-Change any key with the cogwheel at the top right of the F7 menu, or in Controls.
+Change any key in **Settings** in the F7 menu, or in Controls.
 
 ## What the colours mean
 
@@ -50,7 +50,7 @@ These are the normal colours. You can change them, see **Settings** below.
 
 ## The extras
 
-- **Settings.** Click the cogwheel at the top right of the F7 menu. Pick every colour on a colour wheel or type its hex code, turn the glowing last ones on or off, set when they start, turn on easy place, and change the keys.
+- **Settings.** Click **Settings** at the bottom left of the F7 menu, or the cogwheel at the top right. Pick every colour on a colour wheel or type its hex code, turn the glowing last ones on or off, set when they start, and change the keys.
 
   ![Picking a colour on the wheel](docs/colour.png)
 
@@ -70,7 +70,6 @@ These are the normal colours. You can change them, see **Settings** below.
 
   ![The last machines glow red, with a list in the corner](docs/show-last.png)
 
-- **Easy place.** Right click a see-through machine and the mod takes it from your inventory and places it. One click, one block. Any conveyor will do for a conveyor, and the fastest one you carry goes first. This is off until you turn it on in the settings. It is the only part that does something on the server for you, so check the server's rules before you use it.
 - **Towers.** Blueprints with more floors get a layer of glass under each floor to stand on. Use **Up** and **Down** to see just one floor and its glass. Large towers draw nearby machines in full and limit the distance of the rest.
 
   ![A tower blueprint with four floors](docs/tower.png)
@@ -111,7 +110,6 @@ One source for 15 Minecraft versions, with [Stonecutter](https://stonecutter.kik
 | `Big` | The four machines that cover more than one block |
 | `Overlay` | Compares the world with the blueprint |
 | `Ghosts`, `Marker` | Draw the machines, boxes and arrows |
-| `EasyPlace` | Easy place: normal slot, inventory and place actions |
 | `SteelScreen` | The window all screens share |
 | `Online` | Update check and reports, the only code that uses the internet |
 | `server/` | The first version of the program that takes the reports |

@@ -83,7 +83,7 @@ final class ShoppingList extends SteelScreen {
         // Nothing of it in the bag is looked up first: that is nearly always so, and a whole plot has thousands of machines.
         for (Blueprint.Cell c : want) if (spare.containsKey(PackMap.type(c.name())) && level.getOrDefault(c, 0) < c.mk()) take(spare.get(PackMap.type(c.name())), c, level, c.mk(), 1);
         for (Blueprint.Cell c : want) if (spare.containsKey(PackMap.type(c.name())) && !level.containsKey(c)) take(spare.get(PackMap.type(c.name())), c, level, c.mk() - 1, -1);
-        // Any conveyor will do, see EasyPlace.
+        // Any conveyor will do, the fastest one goes first.
         if (PackMap.BELTS.stream().anyMatch(spare::containsKey)) for (Blueprint.Cell c : want) if (PackMap.BELTS.contains(PackMap.type(c.name())))
             for (int i = PackMap.BELTS.size() - 1; i >= 0 && !level.containsKey(c); i--) take(spare.get(PackMap.BELTS.get(i)), c, level, 1, -1);
         Map<String, Double> rest = new HashMap<>();

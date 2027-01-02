@@ -53,7 +53,6 @@ final class SettingsScreen extends SteelScreen {
     private List<Row> building() {
         Saved s = mod.saved;
         return List.of(
-                new Row("Easy place", "Right click a ghost to place it", false, p -> toggle(p, "Easy place", s.easyPlace, mod::switchEasy)),
                 new Row("List on the screen", "The small shopping list while you play", false, p -> toggle(p, "List", !s.listOff, mod::switchList)),
                 new Row("Show list when placing", "Open it if something is missing", false, p -> toggle(p, "Show list when placing", s.showList, () -> { s.showList = !s.showList; s.save(mod.saveFile); })),
                 new Row("Hide list when you have everything", "Wait a second after the last item", false, p -> toggle(p, "Hide list when you have everything", s.hideList, () -> { s.hideList = !s.hideList; s.save(mod.saveFile); })),
