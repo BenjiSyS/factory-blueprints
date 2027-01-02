@@ -43,7 +43,8 @@ public final class BlueprintMod implements ClientModInitializer {
     /*private final String category = "key.category.factoryblueprints.main";
     *///?}
     private final KeyMapping menu = key("menu", "f7"), place = key("place", "f8"), rotate = key("rotate", "f9"), hide = key("hide", "f10"),
-            up = key("floor_up", "up"), down = key("floor_down", "down");
+            up = key("floor_up", "up"), down = key("floor_down", "down"), list = key("list", "k");
+    final List<KeyMapping> keys = List.of(menu, place, rotate, hide, list, up, down);
     final Map<Saved.Placement, Overlay> overlays = new HashMap<>();
     final FloatingList floating = new FloatingList();
     Saved saved;
@@ -62,8 +63,9 @@ public final class BlueprintMod implements ClientModInitializer {
     private String placing;
     private Blueprint placingPrint;
     private int placingTurn;
-    /** What was picked to be shown of the blueprint that is being moved. */
-    private java.util.Set<String> placingOnly = new java.util.HashSet<>();
+    /** What is hidden of the blueprint that is being moved. */
+    private Saved.Placement moving;
+    private java.util.Set<String> placingHide = new java.util.HashSet<>();
     private Overlay preview;
 
     @Override
@@ -76,6 +78,7 @@ public final class BlueprintMod implements ClientModInitializer {
             LOG.error("Could not make {}", folder, e);
         }
         saved = Saved.load(saveFile);
+        Tint.load(saved.colours);
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         Ghosts.register(this::scene);
         floating.register();
@@ -96,9 +99,15 @@ public final class BlueprintMod implements ClientModInitializer {
     private void tick(Minecraft mc) {
         ClientLevel level = mc.level;
         if (level == null || mc.player == null) {
+            if (!overlays.isEmpty()) for (Saved.Placement p : overlays.keySet()) {
+                p.missing = false;
+                p.completeSince = -1;
+            }
             overlays.clear();
+            floating.last(List.of(), pack);
             preview = null;
             placing = null;
+            moving = null;
             floating.hide();
             floor = -1;
             return;
@@ -118,6 +127,7 @@ public final class BlueprintMod implements ClientModInitializer {
             placingTurn = (placingTurn + 1) & 3;
             dropPreview();
         }
+        while (list.consumeClick()) pressList();
         while (up.consumeClick()) stepFloor(mc, 1);
         while (down.consumeClick()) stepFloor(mc, -1);
         if (ticks++ % 20 == 0) refreshPack(mc);
@@ -140,6 +150,7 @@ public final class BlueprintMod implements ClientModInitializer {
         for (Overlay o : overlays.values()) o.floor = floor;
         if (preview != null) {
             preview.floor = floor;
+            preview.hide = placingHide;
             preview.update(mc.player.getEyePosition());
         }
         updateFloating();
@@ -170,6 +181,7 @@ public final class BlueprintMod implements ClientModInitializer {
         if (preview == null || !preview.in(level)) {
             preview = new Overlay(level, pack, placingPrint, at, placingTurn, saved.floorGap, true);
             preview.floor = floor;
+            preview.hide = placingHide;
             preview.update(mc.player.getEyePosition());
         }
         preview.moveTo(at);
@@ -177,14 +189,18 @@ public final class BlueprintMod implements ClientModInitializer {
             if (ticks % 10 == 0 && ticks > quietUntil) say(name(place) + " place the corner here   " + name(rotate) + " rotate   " + (placingPrint.floors() > 1 ? name(up) + "/" + name(down) + " floor   " : "") + name(menu) + " cancel");
             return;
         }
-        Saved.Placement p = new Saved.Placement();
+        Saved.Placement p = moving == null ? new Saved.Placement() : moving;
+        Overlay old = overlays.remove(p);
+        if (old != null) old.remove();
         p.server = server(mc); p.dimension = dimension(level); p.file = placing;
-        p.x = at.getX(); p.y = at.getY(); p.z = at.getZ(); p.turn = placingTurn; p.only = placingOnly;
-        if (placing.equals(saved.floating)) {
-            saved.floating = null;
-            p.floating = true;
+        p.x = at.getX(); p.y = at.getY(); p.z = at.getZ(); p.turn = placingTurn; p.hide = placingHide;
+        if (moving == null) {
+            if (placing.equals(saved.floating)) {
+                saved.floating = null;
+                p.floating = !saved.listOff;
+            } else p.pending = saved.showList;
+            saved.placements.add(p);
         }
-        saved.placements.add(p);
         saved.save(saveFile);
         stopPlacing();
         say(pack.isEmpty() ? "Placed. The FactoryMC resource pack is not loaded, so machines can not be shown" : "Blueprint placed");
@@ -193,14 +209,20 @@ public final class BlueprintMod implements ClientModInitializer {
     private void updateOverlays(Minecraft mc, ClientLevel level) {
         for (Saved.Placement p : here()) {
             Overlay o = overlays.get(p);
+            if (p == moving) continue;
             if (o == null || !o.in(level)) {
                 Blueprint print = read(p.file, false);
                 if (print == null) continue;
+                if (p.only != null) {
+                    if (!p.only.isEmpty()) for (Blueprint.Cell c : print.cells()) if (c.name() != null && !p.only.contains(c.name())) p.hide.add(c.name());
+                    p.only = null;
+                    saved.save(saveFile);
+                }
                 o = new Overlay(level, pack, print, new BlockPos(p.x, p.y, p.z), p.turn, saved.floorGap, false);
                 overlays.put(p, o);
             }
             o.floor = floor;
-            o.only = p.only;
+            o.hide = p.hide;
             o.hidden = hidden;
             o.lastPercent = saved.showLast ? saved.lastPercent : 0;
             o.update(mc.player.getEyePosition());
@@ -272,15 +294,17 @@ public final class BlueprintMod implements ClientModInitializer {
         Blueprint print = read(file, true);
         if (print == null) return;
         stopPlacing();
-        placing = file; placingPrint = print; placingTurn = turn; placingOnly = new java.util.HashSet<>();
+        placing = file; placingPrint = print; placingTurn = turn; placingHide = new java.util.HashSet<>();
         hidden = false;
     }
 
     void move(Saved.Placement p) {
         if (read(p.file, true) == null) return;
-        remove(p);
         startPlacing(p.file, p.turn);
-        placingOnly = p.only;
+        moving = p;
+        Overlay old = overlays.remove(p);
+        if (old != null) old.remove();
+        placingHide = p.hide;
     }
 
     /** Turns a placed blueprint a quarter around its corner. */
@@ -291,10 +315,10 @@ public final class BlueprintMod implements ClientModInitializer {
         if (o != null) o.remove();
     }
 
-    /** Shows only this item of a placed blueprint, together with others picked before. Again takes it back, null shows everything. */
-    void showOnly(Saved.Placement p, String name) {
-        if (name == null) p.only.clear();
-        else if (!p.only.remove(name)) p.only.add(name);
+    /** Hides this item of a placed blueprint, or shows it again. null shows everything. */
+    void hide(Saved.Placement p, String name) {
+        if (name == null) p.hide.clear();
+        else if (!p.hide.remove(name)) p.hide.add(name);
         saved.save(saveFile);
     }
 
@@ -304,13 +328,13 @@ public final class BlueprintMod implements ClientModInitializer {
         if (print != null) Minecraft.getInstance().setScreenAndShow(new ShoppingList(menu, this, file, placed, print));
     }
 
-    /** Its floating list stays: you may still be buying for it. */
     void remove(Saved.Placement p) {
         saved.placements.remove(p);
-        if (p.floating) saved.floating = p.file;
+        p.manual(false);
         saved.save(saveFile);
         Overlay o = overlays.remove(p);
         if (o != null) o.remove();
+        updateFloating();
     }
 
     void nextGap() {
@@ -347,13 +371,48 @@ public final class BlueprintMod implements ClientModInitializer {
 
     boolean floats(String file, Saved.Placement placed) { return placed != null ? placed.floating : file.equals(saved.floating); }
 
-    /** One list floats at a time. file null turns it off. */
     void setFloat(String file, Saved.Placement placed) {
-        saved.floating = placed == null ? file : null;
-        for (Saved.Placement p : saved.placements) p.floating = file != null && p == placed;
+        if (file != null) saved.listOff = false;
+        if (placed == null) saved.floating = file;
+        else placed.manual(file != null);
         floatingRead = null;
         saved.save(saveFile);
         updateFloating();
+    }
+
+    void switchList() {
+        saved.listOff = !saved.listOff;
+        for (Saved.Placement p : here()) {
+            if (saved.listOff && (p.floating || p.pending)) {
+                p.manual(false);
+                p.paused = true;
+            } else if (!saved.listOff && p.paused) p.manual(true);
+        }
+        saved.save(saveFile);
+        updateFloating();
+    }
+
+    /** The key for the list. Without a list it takes the one of a blueprint that stands here. */
+    private void pressList() {
+        if (!saved.listOff && floating.todo() == null && floating.last().isEmpty()) {
+            List<Saved.Placement> here = here();
+            if (here.isEmpty()) { say("No list yet: pick one in the menu (" + name(menu) + ")"); return; }
+            setFloat(here.get(0).file, here.get(0));
+        } else if (saved.listOff && saved.floating == null && here().stream().noneMatch(p -> p.paused) && !here().isEmpty()) {
+            Saved.Placement p = here().get(0);
+            setFloat(p.file, p);
+        } else switchList();
+        say(saved.listOff ? "Shopping list off" : "Shopping list on");
+        quietUntil = ticks + 30;
+    }
+
+    /** Takes over the colours you picked. */
+    void recolor() {
+        saved.colours.clear();
+        for (Tint t : Tint.values()) if (t.now() != t.normal) saved.colours.put(t.name(), Tint.hex(t.now()));
+        saved.save(saveFile);
+        clearOverlays();
+        dropPreview();
     }
 
     void switchLast() {
@@ -371,24 +430,54 @@ public final class BlueprintMod implements ClientModInitializer {
     private void updateFloating() {
         Minecraft mc = Minecraft.getInstance();
         List<Overlay.Left> left = new ArrayList<>();
-        if (!pack.isEmpty() && mc.player != null) for (Overlay o : overlays.values()) if (o.in(mc.level)) left.addAll(o.last());
+        List<ShoppingList.Line> lines = new ArrayList<>();
+        Map<String, int[]> carried = null;
+        boolean changed = false;
+        int lists = 0, selected = -1;
+        if (!pack.isEmpty() && mc.player != null) for (Saved.Placement p : here()) {
+            Overlay o = overlays.get(p);
+            if (o == null || !o.in(mc.level)) continue;
+            left.addAll(o.last());
+            if (!p.pending && !p.floating) continue;
+            int only = o.print.floors() > 1 && floor < o.print.floors() ? floor : -1;
+            if (carried == null) carried = bag();
+            var rows = o.shopping(carried, only, p.hide);
+            boolean placingList = p.pending;
+            if (o.decided(only, p.hide, rows)) {
+                changed |= p.observe(rows.stream().anyMatch(l -> !l.done()), saved.hideList, ticks);
+                if (placingList && p.floating && saved.listOff) {
+                    saved.listOff = false;
+                    changed = true;
+                }
+            } else p.completeSince = -1;
+            if (p.floating) {
+                lines.addAll(rows);
+                selected = only;
+                lists++;
+            }
+        }
+        if (changed) saved.save(saveFile);
+        if (saved.listOff) {
+            floating.last(List.of(), pack);
+            floating.hide();
+            return;
+        }
         left.sort(java.util.Comparator.comparingDouble(l -> mc.player.getEyePosition().distanceToSqr(Vec3.atCenterOf(l.at()))));
         floating.last(left, pack);
-        // It may stand in another world: then the list shows all of it.
-        Saved.Placement p = saved.placements.stream().filter(q -> q.floating).findFirst().orElse(null);
-        String file = p != null ? p.file : saved.floating;
-        if (file == null || pack.isEmpty()) { floating.hide(); return; }
-        if (!file.equals(floatingRead)) {
-            floatingPrint = read(file, false);
-            floatingRead = file;
+        String file = saved.floating;
+        if (file != null && !pack.isEmpty()) {
+            if (!file.equals(floatingRead)) {
+                floatingPrint = read(file, false);
+                floatingRead = file;
+            }
+            if (floatingPrint != null) {
+                selected = floor < floatingPrint.floors() && floatingPrint.floors() > 1 ? floor : -1;
+                lines.addAll(ShoppingList.lines(floatingPrint, null, carried == null ? bag() : carried, selected));
+                lists++;
+            }
         }
-        if (floatingPrint == null) floating.hide();
-        else {
-            int only = floor < floatingPrint.floors() && floatingPrint.floors() > 1 ? floor : -1;
-            List<ShoppingList.Line> lines = ShoppingList.lines(floatingPrint, overlays.get(p), bag(), only);
-            if (p != null && !p.only.isEmpty()) lines = lines.stream().filter(l -> p.only.contains(l.cell().name())).toList();
-            floating.show(lines, pack, only);
-        }
+        if (lists == 0) floating.hide();
+        else floating.show(lines, pack, selected, lists);
     }
 
     // ---- helpers
@@ -416,6 +505,7 @@ public final class BlueprintMod implements ClientModInitializer {
         dropPreview();
         placing = null;
         placingPrint = null;
+        moving = null;
     }
 
     private static boolean isJson(Path p) { return p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".json"); }

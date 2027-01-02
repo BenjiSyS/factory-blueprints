@@ -54,6 +54,7 @@ public final class BlueprintTest implements FabricClientGameTest {
             if ("wiki".equals(System.getenv("BLUEPRINT_PART"))) { wiki(world); return; }
             if ("size".equals(System.getenv("BLUEPRINT_PART"))) { size(world); return; }
             if ("packs".equals(System.getenv("BLUEPRINT_PART"))) { packs(world); return; }
+            if ("settings".equals(System.getenv("BLUEPRINT_PART"))) { settings(world); return; }
             if ("click".equals(System.getenv("BLUEPRINT_PART"))) {
                 game.runOnClient(mc -> mod.addFiles(List.of(FILES.resolve("compact-warp-core.json"))));
                 easyPlace(world);
@@ -172,6 +173,7 @@ public final class BlueprintTest implements FabricClientGameTest {
             game.waitTicks(60);
             is("still there after leaving and coming back", here().size() == 1 && ours() > 50);
             Saved.Placement last = here().get(0);
+            is("finished list stayed closed on rejoin", !last.floating && game.computeOnClient(mc -> mod.floating.todo() == null));
             game.runOnClient(mc -> mod.remove(last));
             game.waitTicks(10);
             is("removed leaves nothing", here().isEmpty() && ours() == 0);
@@ -216,6 +218,7 @@ public final class BlueprintTest implements FabricClientGameTest {
             is("star generator is gone from the list", game.computeOnClient(mc -> mod.floating.todo().stream().noneMatch(l -> l.name().equals("Star Generator")) && mod.floating.todo().stream().anyMatch(l -> l.name().equals("Crusher") && l.left() == 7)));
             is("a Mk4 and a Mk1 cutter both count", game.computeOnClient(mc -> mod.floating.todo().stream().anyMatch(l -> l.name().equals("Gem Cutter") && l.left() == 2 && l.low() == 0)));
             is("four fewer to buy", need() == all - 4);
+            if ("docs".equals(System.getenv("BLUEPRINT_SHOTS"))) game.waitTicks(205);
             game.takeScreenshot("15-floating");
             game.runOnClient(mc -> mod.showList(new MenuScreen(mod), "compact-warp-core.json", null));
             game.waitTicks(3);
@@ -250,10 +253,11 @@ public final class BlueprintTest implements FabricClientGameTest {
             clean(world, fl, 0);
             game.runOnClient(mc -> mod.remove(fl));
             game.waitTicks(12);
-            is("the list stays when the blueprint is removed, and shows all of it", need() == all);
+            is("removing the blueprint closes its list", game.computeOnClient(mc -> mod.floating.todo() == null));
             game.runOnClient(mc -> mod.setFloat(null, null));
             is("until it is turned off", game.computeOnClient(mc -> mod.floating.todo() == null));
 
+            settings(world);
             easyPlace(world);
             lastOnes(world);
             boxes(world);
@@ -285,6 +289,188 @@ public final class BlueprintTest implements FabricClientGameTest {
             game.runOnClient(mc -> mod.remove(big));
         }
         System.out.println("BLUEPRINT ALL CHECKS PASSED");
+    }
+
+    /** The cogwheel: colours, keys and the key for the list. */
+    private void settings(TestSingleplayerContext world) {
+        game.runOnClient(mc -> { mod.addFiles(List.of(FILES.resolve("compact-warp-core.json"))); mod.startPlacing("compact-warp-core.json", 0); });
+        world.getServer().runCommand("tp @a 0.5 -58.5 -0.5 0 60");
+        game.waitTicks(10);
+        press("f8");
+        game.waitTicks(20);
+        Saved.Placement p = here().get(0);
+        world.getServer().runCommand("tp @a " + (p.x + 4.5) + " " + (p.y + 7) + " " + (p.z - 4) + " 0 50");
+
+        // colours: the wheel, a hex code, nonsense, and back
+        press("f7");
+        game.waitForScreen(MenuScreen.class);
+        click("Settings");
+        game.takeScreenshot("s1-settings-look");
+        click("Building");
+        game.takeScreenshot("s1b-building");
+        click("Show list when placing"); click("Hide list when you have everything");
+        Saved off = Saved.load(config());
+        is("both switches saved", !off.showList && !off.hideList);
+        click("Show list when placing"); click("Hide list when you have everything");
+        click("Look");
+        click("#89CFF0");
+        game.takeScreenshot("s2-colour");
+        clickAt(game.computeOnClient(mc -> {
+            Wheel wheel = child(mc, Wheel.class);
+            double scale = mc.getWindow().getGuiScale();
+            return new double[] {(wheel.getX() + wheel.getHeight() * 0.95) * scale, (wheel.getY() + wheel.getHeight() / 2.0) * scale};
+        }), InputConstants.MOUSE_BUTTON_LEFT);
+        int picked = game.computeOnClient(mc -> Tint.MACHINE.now());
+        is("the right of the wheel is red: " + Tint.hex(picked), (picked >> 16 & 255) > 200 && (picked >> 8 & 255) < 60 && (picked & 255) < 60);
+        is("the box shows it", game.computeOnClient(mc -> child(mc, net.minecraft.client.gui.components.EditBox.class).getValue()).equals(Tint.hex(picked)));
+        game.runOnClient(mc -> child(mc, net.minecraft.client.gui.components.EditBox.class).setValue("#ff8800"));
+        is("a typed code counts", game.computeOnClient(mc -> Tint.MACHINE.now()) == 0xFF8800);
+        game.runOnClient(mc -> child(mc, net.minecraft.client.gui.components.EditBox.class).setValue("#zz"));
+        is("nonsense changes nothing", game.computeOnClient(mc -> Tint.MACHINE.now()) == 0xFF8800);
+        game.takeScreenshot("s3-colour-nonsense");
+        click("Done");
+        click("#FFD83D");
+        game.runOnClient(mc -> child(mc, net.minecraft.client.gui.components.EditBox.class).setValue("0f0"));
+        press("escape");
+        game.waitTicks(20);
+        is("machines and arrows are drawn in them", game.computeOnClient(mc -> mod.scene().ghosts().stream().allMatch(g -> g.color() == Ghosts.normal()) && mod.scene().marks().stream().anyMatch(m -> (m.color() & 0xFFFFFF) == 0x00FF00)));
+        is("saved", game.computeOnClient(mc -> Saved.load(config()).colours).equals(Map.of("MACHINE", "#FF8800", "ARROW", "#00FF00")));
+        game.takeScreenshot("s4-settings-own-colours");
+        game.runOnClient(mc -> mc.setScreenAndShow(null));
+        game.waitTicks(5);
+        game.takeScreenshot("s5-world-own-colours");
+
+        // keys: a new one, one that is taken, none, and back
+        press("f7");
+        game.waitForScreen(MenuScreen.class);
+        click("Settings");
+        for (String code : new String[] {"#FF8800", "#00FF00"}) { click(code); click("Normal colour"); click("Done"); }
+        is("normal colours again", game.computeOnClient(mc -> mod.saved.colours.isEmpty() && Tint.MACHINE.now() == 0x89CFF0 && Tint.ARROW.now() == 0xFFD83D));
+        click("Keys");
+        game.takeScreenshot("s6-keys-default");
+        net.minecraft.client.KeyMapping list = mod.keys.get(4);
+        is("default blueprint keys do not conflict", game.computeOnClient(mc -> mod.keys.stream().allMatch(key ->
+                key.isDefault() && !key.isUnbound() && java.util.Arrays.stream(mc.options.keyMappings).noneMatch(other -> other != key && other.same(key)))));
+        click("K");
+        press("escape");
+        is("escape keeps the key and the screen", game.computeOnClient(mc -> list.isDefault() && child(mc, Plate.class) != null));
+        click("K");
+        press("f8");
+        game.takeScreenshot("s6-keys-twice");
+        is("the same key twice is told", game.computeOnClient(mc -> list.same(mod.keys.get(1))));
+        game.runOnClient(mc -> { list.setKey(list.getDefaultKey()); net.minecraft.client.KeyMapping.resetMapping(); });
+        click("Look");
+        click("Keys");
+        click("K");
+        press("j");
+        game.runOnClient(mc -> mc.setScreenAndShow(null));
+
+        is("placing opens a missing list", game.computeOnClient(mc -> p.floating && mod.saved.showList && mod.saved.hideList));
+        game.runOnClient(mc -> mod.setFloat(null, p));
+        // the key for the list, on the new key
+        press("j");
+        game.waitTicks(3);
+        is("the list floats", game.computeOnClient(mc -> mod.floating.todo() != null && !mod.saved.listOff));
+        press("j");
+        game.waitTicks(3);
+        is("and is off", game.computeOnClient(mc -> mod.floating.todo() == null && mod.saved.listOff));
+        press("k");
+        game.waitTicks(3);
+        is("the old key does nothing", game.computeOnClient(mc -> mod.saved.listOff));
+        press("j");
+        game.waitTicks(3);
+        is("and back", game.computeOnClient(mc -> mod.floating.todo() != null));
+        press("f7");
+        game.waitForScreen(MenuScreen.class);
+        click("Settings");
+        click("J", InputConstants.MOUSE_BUTTON_RIGHT);
+        is("right click gives the normal key back", game.computeOnClient(mc -> list.isDefault()));
+        click("Look");
+        game.runOnClient(mc -> mc.setScreenAndShow(null));
+
+        // somebody who picked "show only" before 1.6.0 still sees only that
+        game.runOnClient(mc -> { mod.setFloat(null, p); p.only = new java.util.HashSet<>(java.util.Set.of("Star Generator")); mod.recolor(); });
+        game.waitTicks(20);
+        is("show only became hide", game.computeOnClient(mc -> p.only == null && !p.hide.isEmpty() && !p.hide.contains("Star Generator") && !mod.scene().ghosts().isEmpty()));
+        game.runOnClient(mc -> mod.remove(p));
+        game.waitTicks(5);
+        lists(world);
+        System.out.println("BLUEPRINT settings work");
+    }
+
+    private void lists(TestSingleplayerContext world) {
+        world.getServer().runCommand("tp @a 0.5 -58.5 -0.5 0 60");
+        game.runOnClient(mc -> mod.startPlacing("compact-warp-core.json", 0));
+        game.waitTicks(10);
+        press("f8"); game.waitTicks(10);
+        Saved.Placement p = here().get(0);
+        game.runOnClient(mc -> {
+            for (Blueprint.Cell c : mod.overlays.get(p).print.cells()) if (c.name() != null && !c.name().equals("Star Generator")) p.hide.add(c.name());
+        });
+        game.waitTicks(10);
+        is("only the visible kind counts", need() == 1);
+        give(world, "gen_star", "sea_lantern", 1);
+        game.waitTicks(10);
+        is("short completion stays visible", p.floating && need() == 0);
+        world.getServer().runCommand("clear @a"); game.waitTicks(30);
+        is("no flicker", p.floating && need() == 1);
+        give(world, "gen_star", "sea_lantern", 1); game.waitTicks(35);
+        is("carried item closes the list", !p.floating && !Saved.load(config()).placements.get(0).floating);
+        press("k"); game.waitTicks(35);
+        is("manually opened complete list stays", p.floating && need() == 0);
+        world.getServer().runCommand("clear @a"); game.waitTicks(12);
+        game.runOnClient(mc -> mod.hide(p, "Star Generator")); game.waitTicks(35);
+        is("hiding the final kind closes it", !p.floating);
+        game.runOnClient(mc -> { mod.hide(p, null); mod.turn(p); }); game.waitTicks(15);
+        is("missing again and turning cannot reopen it", !p.floating);
+        game.runOnClient(mc -> mod.move(p)); game.waitTicks(10); press("f8"); game.waitTicks(15);
+        Saved.Placement moved = here().get(0);
+        is("moving keeps it closed", !moved.floating);
+        game.runOnClient(mc -> { mod.saved.showList = false; mod.startPlacing(moved.file, 0); });
+        game.waitTicks(10); press("f8"); game.waitTicks(12);
+        Saved.Placement second = here().get(1);
+        is("placing with show off", !second.floating);
+        game.runOnClient(mc -> { mod.saved.showList = true; mod.saved.hideList = false; mod.setFloat(moved.file, moved); mod.setFloat(second.file, second); });
+        game.waitTicks(10);
+        is("both lists", need() == 128);
+        game.takeScreenshot("s7-two-lists");
+        game.runOnClient(mc -> { for (Blueprint.Cell c : mod.overlays.get(second).print.cells()) if (c.name() != null) second.hide.add(c.name()); });
+        game.waitTicks(35);
+        is("hide off keeps both lists", second.floating && moved.floating && need() == 64);
+        game.runOnClient(mc -> { mod.saved.hideList = true; mod.hide(second, null); }); game.waitTicks(10);
+        game.runOnClient(mc -> { for (Blueprint.Cell c : mod.overlays.get(second).print.cells()) if (c.name() != null) second.hide.add(c.name()); });
+        game.waitTicks(35);
+        is("only the completed list closes", !second.floating && moved.floating);
+        game.runOnClient(mc -> {
+            var rows = ShoppingList.lines(mod.overlays.get(moved).print, null, Map.of());
+            mod.remove(second);
+            mod.remove(moved);
+            int slot = 0;
+            for (var row : rows) mc.player.getInventory().setItem(slot++, mod.pack.icon(row.cell().name(), 1).copyWithCount(row.need()));
+            mod.startPlacing(moved.file, 0);
+        });
+        game.waitTicks(10); press("f8");
+        for (int i = 0; i < 15; i++) {
+            game.waitTick();
+            is("complete on placement never flashes", game.computeOnClient(mc -> mod.floating.todo() == null));
+        }
+        Saved.Placement complete = here().get(0);
+        game.runOnClient(mc -> mc.player.getInventory().clearContent());
+        game.waitTicks(15);
+        is("losing items cannot reopen it", !complete.pending && !complete.floating);
+        game.runOnClient(mc -> mod.remove(complete));
+        game.waitTicks(5);
+    }
+
+    private static Path config() { return FabricLoader.getInstance().getConfigDir().resolve("factory-blueprints.json"); }
+
+    private static <T> T child(net.minecraft.client.Minecraft mc, Class<T> type) {
+        //? if >=26.2 {
+        var screen = mc.gui.screen();
+        //?} else {
+        /*var screen = mc.screen;
+        *///?}
+        return screen.children().stream().filter(type::isInstance).map(type::cast).findFirst().orElseThrow();
     }
 
     /** Joining the server: its pack comes in while the blueprint is already on the screen. */
@@ -339,9 +525,11 @@ public final class BlueprintTest implements FabricClientGameTest {
 
         press("f7");
         game.waitForScreen(MenuScreen.class);
-        click("Easy place: off");
-        game.takeScreenshot("17-menu-easy-place");
-        game.runOnClient(mc -> screen(mc).onClose());
+        click("Settings");
+        click("Building");
+        click("Easy place");
+        game.takeScreenshot("17-settings-building");
+        game.runOnClient(mc -> mc.setScreenAndShow(null));
         game.waitTicks(3);
         give(world, "gen_star", "sea_lantern", 1);
         game.waitTicks(5);
@@ -465,38 +653,38 @@ public final class BlueprintTest implements FabricClientGameTest {
 
         world.getServer().runCommand("clear @a");
 
-        // only the items you pick are shown, and easy place leaves the others alone
+        // the items you hide are not shown, and easy place leaves them alone
         String crusher = c.name(), star = "Star Generator";
         long crushers = all.stream().filter(k -> k.name().equals(crusher)).count(), stars = all.stream().filter(k -> k.name().equals(star)).count();
         java.util.function.IntSupplier drawn = () -> game.computeOnClient(mc -> mod.overlays.get(p).scene().ghosts().size());
         int whole = drawn.getAsInt();
         game.runOnClient(mc -> mod.showList(new MenuScreen(mod), p.file, p));
         game.waitTicks(3);
-        game.takeScreenshot("19b-list-show-only");
-        click("Show only");
-        is("one click picks one item", p.only.size() == 1);
+        game.takeScreenshot("19b-list-hide");
+        click("Hide");
+        is("one click hides one item", p.hide.size() == 1);
         click("Show all");
-        is("show all", p.only.isEmpty());
-        game.runOnClient(mc -> { mod.showOnly(p, crusher); mc.setScreenAndShow(null); });
+        is("show all", p.hide.isEmpty());
+        game.runOnClient(mc -> { mod.hide(p, crusher); mc.setScreenAndShow(null); });
         game.waitTicks(12);
-        is("only the crushers are drawn", drawn.getAsInt() == crushers);
-        game.runOnClient(mc -> mod.showOnly(p, star));
+        is("the crushers are gone", drawn.getAsInt() == whole - crushers);
+        game.runOnClient(mc -> mod.hide(p, star));
         game.waitTicks(12);
-        is("two items are drawn", drawn.getAsInt() == crushers + stars);
+        is("two items are gone", drawn.getAsInt() == whole - crushers - stars);
         world.getServer().runCommand("tp @a " + (p.x + 4.5) + " " + (p.y + 7) + " " + (p.z - 4) + " 0 50");
         game.waitTicks(12);
-        game.takeScreenshot("19c-only-two-items");
+        game.takeScreenshot("19c-two-items-hidden");
         game.runOnClient(mc -> mod.showList(new MenuScreen(mod), p.file, p));
         game.waitTicks(3);
-        game.takeScreenshot("19d-list-two-picked");
-        game.runOnClient(mc -> { mod.showOnly(p, crusher); mc.setScreenAndShow(null); });
+        game.takeScreenshot("19d-list-two-hidden");
+        game.runOnClient(mc -> mc.setScreenAndShow(null));
         give(world, "crusher_1", "grindstone", 1);
         aim(world, b, c.dir());
         game.waitTicks(12);
         rightClick();
         is("a hidden machine is not placed", air(b));
-        is("saved", game.computeOnClient(mc -> Saved.load(FabricLoader.getInstance().getConfigDir().resolve("factory-blueprints.json")).placements.stream().anyMatch(q -> q.only.equals(java.util.Set.of(star)))));
-        game.runOnClient(mc -> mod.showOnly(p, null));
+        is("saved", game.computeOnClient(mc -> Saved.load(FabricLoader.getInstance().getConfigDir().resolve("factory-blueprints.json")).placements.stream().anyMatch(q -> q.hide.equals(java.util.Set.of(crusher, star)))));
+        game.runOnClient(mc -> mod.hide(p, null));
         game.waitTicks(12);
         is("everything is back", drawn.getAsInt() == whole);
         world.getServer().runCommand("clear @a");
@@ -534,6 +722,7 @@ public final class BlueprintTest implements FabricClientGameTest {
             for (int i = 1; i < l.size(); i++) if (l.get(i).at().getZ() < l.get(i - 1).at().getZ()) return false;
             return l.size() == 6;
         }));
+        if ("docs".equals(System.getenv("BLUEPRINT_SHOTS"))) game.waitTicks(205);
         game.takeScreenshot("20-last-through-the-others");
         world.getServer().runCommand("tp @a " + (p.x + 4.5) + " " + (p.y + 7) + " " + (p.z - 4) + " 0 50");
         game.waitTicks(20);
@@ -541,18 +730,19 @@ public final class BlueprintTest implements FabricClientGameTest {
         press("f7");
         game.waitForScreen(MenuScreen.class);
         game.takeScreenshot("22-menu");
-        click("Show last: on");
+        click("Settings");
+        click("Look");
+        click("Last ones");
         game.waitTicks(20);
         is("off: gone", game.computeOnClient(mc -> !mod.saved.showLast && mod.floating.last().isEmpty()));
-        click("Show last: off");
-        for (int i = 10; i < 50; i += 5) click("Last at: " + i + "% left");
-        click("Last at: 50% left");
+        click("Last ones");
+        for (int i = 10; i <= 50; i += 5) click(i + "% left");
         game.waitTicks(20);
         is("at 5% six are too many", game.computeOnClient(mc -> mod.saved.lastPercent == 5 && mod.floating.last().isEmpty()));
-        click("Last at: 5% left", InputConstants.MOUSE_BUTTON_RIGHT);
-        for (int i = 50; i > 10; i -= 5) click("Last at: " + i + "% left", InputConstants.MOUSE_BUTTON_RIGHT);
+        click("5% left", InputConstants.MOUSE_BUTTON_RIGHT);
+        for (int i = 50; i > 10; i -= 5) click(i + "% left", InputConstants.MOUSE_BUTTON_RIGHT);
         is("right click goes down and around", game.computeOnClient(mc -> mod.saved.lastPercent == 10));
-        game.runOnClient(mc -> screen(mc).onClose());
+        game.runOnClient(mc -> mc.setScreenAndShow(null));
         for (Blueprint.Cell c : gone) put(world, at(p, c.x(), c.z(), 0), c, c.dir());
         place(world, p, 5, 4, 2);
         game.waitTicks(40);
@@ -582,6 +772,7 @@ public final class BlueprintTest implements FabricClientGameTest {
         is("the ground is the lowest glass", glass(p) == 3 * glass);
         world.getServer().runCommand("tp @a " + (p.x + 26) + " " + (p.y + 13) + " " + (p.z - 9) + " 48 25");
         game.waitTicks(15);
+        if ("docs".equals(System.getenv("BLUEPRINT_SHOTS"))) game.waitTicks(65);
         game.takeScreenshot("23-tower-all-floors");
         System.out.println("BLUEPRINT tower: draw " + Ghosts.lastMicros + " us, edges " + Ghosts.lastEdgeMicros + " us, faces " + Ghosts.lastFaces);
         int[] all = {-1, 0, 1, 2, 3, -1};
@@ -774,6 +965,33 @@ public final class BlueprintTest implements FabricClientGameTest {
         is("smooth: " + empty + ", " + preview + ", " + middle + ", " + above + ", " + over, Math.max(Math.max(preview, middle), Math.max(above, over)) < empty * 1.3);
         game.runOnClient(mc -> mod.remove(p));
         game.waitTicks(5);
+        String tower = "warp-core-10-floors.json";
+        world.getServer().runCommand("tp @a 0.5 -58.5 -0.5 0 30");
+        game.runOnClient(mc -> { mod.addFiles(List.of(FILES.resolve(tower))); mod.startPlacing(tower, 0); });
+        game.waitTicks(35);
+        double placing = frame("tower preview");
+        game.takeScreenshot("45-ten-preview");
+        press("f8"); game.waitTicks(20);
+        Saved.Placement ten = here().get(0);
+        Blueprint plan = print(ten);
+        is("ten occupied floors", plan.width() == 21 && plan.depth() == 128 && plan.floors() == 10
+                && plan.cells().stream().filter(c -> c.name() != null && !"Glass".equals(c.name())).count() == 25_280);
+        String side = "tp @a " + (ten.x + 10.5) + " " + (ten.y + 2) + " " + (ten.z - 4) + " 0 -12";
+        world.getServer().runCommand(side); game.waitTicks(40);
+        double beside = frame("tower side");
+        game.takeScreenshot("46-ten-side");
+        world.getServer().runCommand("tp @a " + (ten.x + 10.5) + " " + (ten.y + 48) + " " + (ten.z + 20) + " 0 55");
+        game.waitTicks(40);
+        double top = frame("tower above");
+        game.takeScreenshot("47-ten-above");
+        world.getServer().runCommand(side); game.waitTicks(20); press("up"); game.waitTicks(35);
+        double first = frame("tower first floor");
+        is("only floor one and its base", game.computeOnClient(mc -> mod.floor == 0 && mod.scene().ghosts().stream().allMatch(g -> g.at().getY() == ten.y || g.at().getY() == ten.y - 1)
+                && mod.scene().marks().stream().allMatch(m -> m.at().getY() == ten.y)));
+        game.takeScreenshot("48-ten-first");
+        is("smooth tower", Math.max(Math.max(placing, beside), Math.max(top, first)) < empty * 1.3);
+        press("down");
+        game.runOnClient(mc -> mod.remove(ten));
         System.out.println("BLUEPRINT size works");
     }
 
@@ -992,7 +1210,7 @@ public final class BlueprintTest implements FabricClientGameTest {
     private void click(String text) { click(text, InputConstants.MOUSE_BUTTON_LEFT); }
 
     private void click(String text, int button) {
-        double[] at = game.computeOnClient(mc -> {
+        clickAt(game.computeOnClient(mc -> {
             //? if >=26.2 {
             var screen = mc.gui.screen();
             //?} else {
@@ -1001,7 +1219,10 @@ public final class BlueprintTest implements FabricClientGameTest {
             double scale = mc.getWindow().getGuiScale();
             for (var c : screen.children()) if (c instanceof Plate p && p.getMessage().getString().equals(text)) return new double[] {(p.getX() + p.getWidth() / 2.0) * scale, (p.getY() + p.getHeight() / 2.0) * scale};
             throw new AssertionError("no button " + text + ", only " + screen.children().stream().filter(c -> c instanceof Plate).map(c -> ((Plate) c).getMessage().getString()).toList());
-        });
+        }), button);
+    }
+
+    private void clickAt(double[] at, int button) {
         game.getInput().setCursorPos(at[0], at[1]);
         // A busy computer moves the mouse a moment later.
         //? if >=26.4 {

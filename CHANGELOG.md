@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.0 - Your colours, keys and lists
+
+**New**
+- **Settings in F7.** Click the cogwheel to change colours with the wheel or a hex code. Choose when the last machines light up, change their colour or turn the highlight off.
+- **K switches the shopping list on and off.** Change it and every other blueprint key in Settings.
+- **Show list when placing** and **Hide list when you have everything** start on for everyone. Each blueprint opens its own list if needed and closes it a second after you get the last item. A closed list stays closed. You can turn either switch off under Building.
+
+**Better**
+- **Hide** a machine type from the blueprint and shopping list. The list skips hidden types when it counts what you carry.
+- **Large towers** draw faster in preview and after placement. Nearby machines keep their detail. Pick one floor to see just that floor.
+
 ## 1.5.4 - Right colours after joining
 
 **Fixed**

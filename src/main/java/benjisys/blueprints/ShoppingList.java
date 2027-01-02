@@ -34,6 +34,7 @@ final class ShoppingList extends SteelScreen {
     private List<Line> lines = List.of();
     private String problems = "";
     private int ticks;
+    private boolean showing;
 
     ShoppingList(Screen back, BlueprintMod mod, String file, Saved.Placement placed, Blueprint print) {
         super("Shopping list", 20);
@@ -43,8 +44,10 @@ final class ShoppingList extends SteelScreen {
 
     private void count() {
         Overlay o = mod.overlays.get(placed);
-        List<Line> all = new ArrayList<>(lines(print, o, mod.bag()));
-        all.sort(Comparator.comparing(Line::done));
+        var hidden = placed == null ? java.util.Set.<String>of() : placed.hide;
+        List<Line> all = new ArrayList<>(lines(print, o, mod.bag(), -1, hidden));
+        if (!hidden.isEmpty()) for (Line l : lines(print, o, Map.of())) if (hidden.contains(l.cell.name())) all.add(l);
+        all.sort(Comparator.comparingDouble((Line l) -> -l.price * l.need).thenComparing(Line::name));
         lines = all;
         int low = lines.stream().mapToInt(Line::low).sum();
         Map<Overlay.Status, Integer> n = o == null ? Map.of() : o.totals();
@@ -58,7 +61,7 @@ final class ShoppingList extends SteelScreen {
         List<String> before = lines.stream().map(Line::name).toList();
         count();
         // The buttons go along when a line moves.
-        if (placed != null && !before.equals(lines.stream().map(Line::name).toList())) refresh();
+        if (showing != mod.floats(file, placed) || placed != null && !before.equals(lines.stream().map(Line::name).toList())) refresh();
     }
 
     /** bag: what you carry, type to amount per level, see PackMap.bag. */
@@ -66,11 +69,15 @@ final class ShoppingList extends SteelScreen {
 
     /** floor: only this floor, from 0. -1 is all of them. */
     static List<Line> lines(Blueprint print, Overlay placed, Map<String, int[]> bag, int floor) {
+        return lines(print, placed, bag, floor, java.util.Set.of());
+    }
+
+    static List<Line> lines(Blueprint print, Overlay placed, Map<String, int[]> bag, int floor, java.util.Set<String> hidden) {
         Map<Blueprint.Cell, Integer> standing = placed == null ? Map.of() : placed.standing();
         Map<Blueprint.Cell, Integer> level = new HashMap<>(standing);
         Map<String, int[]> spare = new HashMap<>();
         bag.forEach((k, v) -> spare.put(k, v.clone()));
-        List<Blueprint.Cell> want = new ArrayList<>(print.cells().stream().filter(c -> c.name() != null && (floor < 0 || c.floor() == floor)).toList());
+        List<Blueprint.Cell> want = new ArrayList<>(print.cells().stream().filter(c -> c.name() != null && !hidden.contains(c.name()) && (floor < 0 || c.floor() == floor)).toList());
         want.sort(Comparator.comparingInt((Blueprint.Cell c) -> -c.mk()));
         // First the items with the right level, then whatever lower level is left for the empty places.
         // Nothing of it in the bag is looked up first: that is nearly always so, and a whole plot has thousands of machines.
@@ -139,40 +146,57 @@ final class ShoppingList extends SteelScreen {
     void buildRow(int row, int x, int y, int w) {
         if (placed == null) return;
         String name = lines.get(row).cell.name();
-        boolean on = placed.only.contains(name);
-        plate(on ? "Shown" : placed.only.isEmpty() ? "Show only" : "Show too", on ? "button_green" : "button", x + w - 61, y + 2, 59, 15, () -> { mod.showOnly(placed, name); refresh(); });
+        boolean off = placed.hide.contains(name);
+        plate(off ? "Hidden" : "Hide", off ? "button_green" : "button", x + w - 53, y + 2, 51, 15, () -> { mod.hide(placed, name); count(); refresh(); });
     }
 
     @Override
     void paintRow(Draw d, int i, int x, int y, int w) {
         Line l = lines.get(i);
         boolean done = l.done();
-        int color = done ? 0x7CF089 : WHITE;
+        boolean off = placed != null && placed.hide.contains(l.cell.name());
+        int color = off ? 0x7E8BA0 : done ? 0x7CF089 : WHITE;
         d.sprite("card", x, y, w, 19);
-        if (placed != null) w -= 61;
-        int c1 = x + w * 50 / 100, c2 = x + w * 69 / 100;
+        if (placed != null) w -= 53;
         d.item(pack.icon(l.cell.name(), l.cell.mk()), x + 5, y + 1);
+        if (w < 270) {
+            String count = l.got + "/" + l.need;
+            int right = x + w - 6, split = right - d.font().width(count);
+            d.text(l.name, x + 25, y + 1, split - x - 29, color);
+            d.text(count, split, y + 1, right - split, color);
+            d.text(done ? "done" : (l.left() > 0 ? "buy " + l.left() : "raise " + l.low) + "  " + (l.price == 0 ? "?" : money(l.rest)), x + 25, y + 10, w - 31, done || off ? color : GOLD);
+            return;
+        }
+        int c1 = x + w * 50 / 100, c2 = x + w * 69 / 100;
         d.text(l.name, x + 25, y + 6, c1 - x - 28, color);
         d.text(l.got + " of " + l.need, c1, y + 6, c2 - c1 - 3, color);
-        d.text(done ? "done" : (l.left() > 0 ? "buy " + l.left() + "  " : "raise " + l.low + "  ") + (l.price == 0 ? "?" : money(l.rest)), c2, y + 6, x + w - c2 - 5, done ? color : GOLD);
+        d.text(done ? "done" : (l.left() > 0 ? "buy " + l.left() + "  " : "raise " + l.low + "  ") + (l.price == 0 ? "?" : money(l.rest)), c2, y + 6, x + w - c2 - 5, done || off ? color : GOLD);
     }
 
     @Override
     void buildFoot() {
         boolean on = mod.floats(file, placed);
+        showing = on;
         plate(on ? "Stop float" : "Float", on ? "button_red" : "button_green", x + w - 72, footY, 62, 20, () -> { mod.setFloat(on ? null : file, placed); refresh(); });
         plate("Back", "button", x + w - 122, footY, 46, 20, this::onClose);
-        if (some()) plate("Show all", "button_green", x + w - 180, footY, 54, 20, () -> { mod.showOnly(placed, null); refresh(); });
+        if (some()) plate("Show all", "button_green", x + w - 180, footY, 54, 20, () -> { mod.hide(placed, null); count(); refresh(); });
     }
 
-    /** Only some items of this blueprint are shown in the world. */
-    private boolean some() { return placed != null && !placed.only.isEmpty(); }
+    /** Some items of this blueprint are hidden in the world. */
+    private boolean some() { return placed != null && !placed.hide.isEmpty(); }
 
     @Override
     void paintFoot(Draw d) {
         int room = w - (some() ? 200 : 142);
-        double all = lines.stream().mapToDouble(l -> l.price * l.need).sum(), rest = lines.stream().mapToDouble(l -> l.rest).sum();
-        d.text("Total " + money(all) + "   left to buy " + money(rest), x + 14, problems.isEmpty() ? footY + 6 : footY + 1, room, GOLD);
+        var visible = lines.stream().filter(l -> placed == null || !placed.hide.contains(l.cell.name())).toList();
+        double all = visible.stream().mapToDouble(l -> l.price * l.need).sum(), rest = visible.stream().mapToDouble(l -> l.rest).sum();
+        String total = "Total " + money(all), buy = "Buy " + money(rest);
+        if (d.font().width(total + "   " + buy) > room) {
+            d.text(problems.isEmpty() ? total : problems, x + 14, footY + 1, room, WHITE);
+            d.text(buy, x + 14, footY + 12, room, GOLD);
+            return;
+        }
+        d.text(total + "   " + buy, x + 14, problems.isEmpty() ? footY + 6 : footY + 1, room, GOLD);
         d.text(problems, x + 14, footY + 12, room, WHITE);
     }
 

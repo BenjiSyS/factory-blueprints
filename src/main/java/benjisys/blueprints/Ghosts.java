@@ -61,7 +61,14 @@ public final class Ghosts {
     /** after: drawn when the others are there already. */
     private interface Out { void draw(boolean after, RenderType type, BiConsumer<PoseStack.Pose, VertexConsumer> how); }
 
-    static final int BLUE = 0x60B4DCFF, RED = 0xB0FF4038, EDGE = 0xFF89CFF0;
+    /** How solid a machine to place is, and one of the last ones. Only the first has an edge. */
+    private static final int THIN = 0x60, SOLID = 0xB0;
+
+    /** The colour of a machine to place: paler than its edge, so you still see the machine's own colours. */
+    static int normal() { return THIN << 24 | Tint.mix(Tint.MACHINE.now(), 0xFFFFFF, 0.36f); }
+
+    static int last() { return SOLID << 24 | Tint.mix(Tint.LAST.now(), 0xFFFFFF, 0.1f); }
+
     private static final int FULL_LIGHT = 0xF000F0;
     private static final int RANGE = 72, EDGE_RANGE = 48;
     /** How many faces may be drawn in full and in part, and how many arrows and frames. Only machines drawn in full have an edge. A small blueprint never gets there, a large one is drawn simpler further away. */
@@ -119,7 +126,10 @@ public final class Ghosts {
 
     private Ghosts() {}
 
-    static void clearCache() { MESHES.clear(); }
+    private record View(Scene scene, Vec3 eye, Vector3f look, List<Seen> seen, List<Mark> marks) {}
+    private static View previous;
+
+    static void clearCache() { MESHES.clear(); previous = null; }
 
     /** The texture and the model of the white block that MESHES was made with. */
     private static Object texture, model;
@@ -129,7 +139,7 @@ public final class Ghosts {
         Object t = sprite(new JsonObject(), "minecraft:block/snow"), m = quads(WHITE).stream().findFirst().orElse(null);
         if (t == texture && m == model) return;
         texture = t; model = m;
-        MESHES.clear();
+        clearCache();
     }
 
     /** Reproduce a draw with the old atlas after the pack-list refresh has already run. */
@@ -139,7 +149,7 @@ public final class Ghosts {
         return () -> {
             texture = oldTexture;
             model = oldModel;
-            MESHES.clear();
+            clearCache();
             MESHES.putAll(old);
         };
     }
@@ -209,8 +219,15 @@ public final class Ghosts {
     private static void draw(Scene scene, Vec3 eye, Out out) {
         forgetOld();
         Vector3f look = look();
-        List<Seen> seen = scene.ghosts.isEmpty() ? List.of() : pick(scene.ghosts, eye, look);
-        List<Mark> marks = near(scene.marks, Mark::at, MARKS, eye, look);
+        View view = previous;
+        if (view == null || scene != view.scene || !eye.equals(view.eye) || !look.equals(view.look)) {
+            view = new View(scene, eye, look, scene.ghosts.isEmpty() ? List.of() : pick(scene.ghosts, eye, look),
+                    near(scene.marks, Mark::at, MARKS, eye, look));
+            previous = view;
+        }
+        List<Seen> seen = view.seen;
+        List<Mark> marks = view.marks;
+        if (seen.isEmpty()) lastFaces = lastMicros = lastEdgeMicros = 0;
         List<Frame> frames = near(scene.frames, Frame::at, FRAMES, eye, look), plain = frames.stream().filter(f -> !f.through).toList(), through = frames.stream().filter(Frame::through).toList();
         if (!seen.isEmpty() || !marks.isEmpty()) out.draw(false, type(), (pose, to) -> { draw(seen, pose, to); marks(marks, eye, pose, to); });
         if (!seen.isEmpty()) out.draw(true, edge(), (pose, to) -> edges(seen, pose, to));
@@ -260,7 +277,7 @@ public final class Ghosts {
 
     /** What is in front of you, and how exactly to draw it. That depends only on the distance, so nothing changes while you look around. */
     private static List<Seen> pick(List<Ghost> all, Vec3 eye, Vector3f look) {
-        int[] full = new int[RANGE], some = new int[RANGE];
+        int[] full = new int[RANGE], some = new int[RANGE], few = new int[RANGE];
         List<Seen> found = new ArrayList<>();
         for (Ghost g : all) {
             float x = (float) (g.at.getX() - eye.x), y = (float) (g.at.getY() - eye.y), z = (float) (g.at.getZ() - eye.z);
@@ -269,15 +286,19 @@ public final class Ghosts {
             Mesh m = mesh(g);
             full[(int) far] += m.all.size();
             some[(int) far] += m.some.size();
+            few[(int) far] += m.few.size();
             if (!behind(a, b, c, far, look)) found.add(new Seen(g, null, x, y, z, far, false));
         }
         int exact = reach(full, FULL), edge = Math.min(EDGE_RANGE, exact);
         for (int i = 0; i < exact; i++) some[i] = 0;
-        int part = reach(some, PART);
+        // Even the cheapest level can exceed the whole budget in a tower. Keep complete distance rings.
+        int limit = reach(few, 55_000);
+        int part = reach(some, limit < RANGE ? PART / 3 : PART);
         List<Seen> out = new ArrayList<>(found.size());
         for (Seen s : found) {
-            Mesh m = mesh(s.ghost);
             int ring = (int) s.far;
+            if (ring >= limit) continue;
+            Mesh m = mesh(s.ghost);
             out.add(new Seen(s.ghost, ring < exact ? m.all : ring < part ? m.some : m.few, s.x, s.y, s.z, s.far, ring < edge));
         }
         return out;
@@ -291,9 +312,10 @@ public final class Ghosts {
         long start = System.nanoTime();
         float[] dot = white();
         if (dot == null) return;
+        int line = 0xFF000000 | Tint.MACHINE.now();
         for (Seen s : all) {
             Ghost g = s.ghost;
-            if (!s.edge || g.color != BLUE || g.big == null && g.state.is(Blocks.GLASS)) continue;
+            if (!s.edge || g.color >>> 24 != THIN || g.big == null && g.state.is(Blocks.GLASS)) continue;
             float x = s.x, y = s.y, z = s.z;
             // About as wide on the screen from everywhere.
             float thick = Math.clamp(s.far * 0.003f, 0.012f, 0.08f), ground = y + 0.006f;
@@ -307,7 +329,7 @@ public final class Ghosts {
                     // Further away along the line of sight: the same place on the screen, but behind the machine's own parts. Never into the ground.
                     float push = 1 + 3 * thick / Math.max(0.5f, (float) Math.sqrt(px * px + py * py + pz * pz));
                     if (py * push < ground) push = Math.max(1, ground / py);
-                    out.addVertex(pose, px * push, py * push, pz * push).setColor(EDGE).setUv(dot[0], dot[1])
+                    out.addVertex(pose, px * push, py * push, pz * push).setColor(line).setUv(dot[0], dot[1])
                             .setOverlay(OverlayTexture.NO_OVERLAY).setLight(FULL_LIGHT).setNormal(pose, 0, 1, 0);
                 }
             }

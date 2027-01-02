@@ -16,6 +16,8 @@ abstract class SteelScreen extends Screen {
     private final int rowH;
     private int first;
 
+    void top() { first = 0; }
+
     SteelScreen(String title, int rowH) {
         super(Component.literal(title));
         this.rowH = rowH;

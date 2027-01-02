@@ -27,6 +27,18 @@ record Draw(GuiGraphicsExtractor g, Font font) {
     }
 
     /** Text cut off at width w. */
+    /** A whole texture at this size. */
+    void picture(Identifier id, int x, int y, int w, int h, int tint) {
+        //? if >=26.4 {
+        /*g.blit(net.minecraft.client.gui.GuiPipeline.TEXTURED, id, x, y, 0f, 0f, w, h, w, h, tint);
+        *///?} elif >=1.21.6 {
+        g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, id, x, y, 0f, 0f, w, h, w, h, tint);
+        //?} else {
+        /*g.blit(net.minecraft.client.renderer.RenderType::guiTextured, id, x, y, 0f, 0f, w, h, w, h, tint);
+        *///?}
+    }
+
+    /** Text cut off at width w. */
     void text(String s, int x, int y, int w, int color) {
         String cut = font.width(s) <= w ? s : font.plainSubstrByWidth(s, w - font.width("...")) + "...";
         //? if >=26.1 {

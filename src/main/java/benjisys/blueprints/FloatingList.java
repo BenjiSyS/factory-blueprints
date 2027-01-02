@@ -44,8 +44,8 @@ final class FloatingList {
 
     List<Overlay.Left> last() { return last; }
 
-    void show(List<ShoppingList.Line> lines, PackMap icons, int floor) {
-        title = floor < 0 ? "Still need" : "Floor " + (floor + 1);
+    void show(List<ShoppingList.Line> lines, PackMap icons, int floor, int lists) {
+        title = lists > 1 ? lists + " lists" : floor < 0 ? "Still need" : "Floor " + (floor + 1);
         todo = lines.stream().filter(l -> !l.done()).toList();
         pack = icons;
         on = true;
@@ -73,7 +73,7 @@ final class FloatingList {
 
     private void paintLast(Draw d, int sw, int sh, Player player) {
         int w = width(sw), rows = Math.min(fit(sh), last.size()), more = last.size() - rows;
-        int h = 34 + rows * ROW + (more > 0 ? 10 : 0), x = sw - w - 3, y = sh - h - 3;
+        int h = 34 + rows * ROW + (more > 0 ? 10 : 0), x = sw - w - 3, y = sh - h - (sw - w - 3 < sw / 2 + 91 ? 78 : 3);
         frame(d, "Not placed yet", "" + last.size(), x, y, w, h);
         int ry = y + 22;
         for (Overlay.Left l : last.subList(0, rows)) {
@@ -81,7 +81,7 @@ final class FloatingList {
             int nw = d.font().width(where);
             d.item(pack.icon(l.cell().name(), l.cell().mk()), x + 8, ry);
             d.text((l.status() == Overlay.Status.WRONG_DIRECTION ? "Turn " : "") + l.cell().name().replace("Generator", "Gen").replace("Conveyor", "Belt"), x + 26, ry + 4, w - 37 - nw, SteelScreen.WHITE);
-            d.text(where, x + w - 9 - nw, ry + 4, nw, 0xFF6A60);
+            d.text(where, x + w - 9 - nw, ry + 4, nw, Tint.mix(Tint.LAST.now(), 0xFFFFFF, 0.35f));
             ry += ROW;
         }
         if (more > 0) d.text("and " + more + " more", x + 10, ry + 1, w - 18, SteelScreen.SOFT);
@@ -99,7 +99,7 @@ final class FloatingList {
 
     private void paint(Draw d, int sw, int sh) {
         int w = width(sw), rows = Math.min(fit(sh), todo.size()), more = todo.size() - rows;
-        int h = 34 + Math.max(1, rows) * ROW + (more > 0 ? 10 : 0), x = sw - w - 3, y = sh - h - 3;
+        int h = 34 + Math.max(1, rows) * ROW + (more > 0 ? 10 : 0), x = sw - w - 3, y = sh - h - (sw - w - 3 < sw / 2 + 91 ? 78 : 3);
         frame(d, title, todo.isEmpty() ? "" : ShoppingList.money(todo.stream().mapToDouble(ShoppingList.Line::rest).sum()), x, y, w, h);
         int ry = y + 22;
         if (todo.isEmpty()) d.text("All in your bag", x + 10, ry + 4, w - 18, 0x7CF089);

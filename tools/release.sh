@@ -11,8 +11,13 @@ version="$(sed -n 's/^mod.version=//p' gradle.properties | tr -d '\r')"
 count="$(ls versions | wc -l)"
 [ "$(gh api user --jq .login)" = BenjiSyS ] || stop "GitHub CLI is not logged in as BenjiSyS"
 [ -z "$(git status --porcelain)" ] || stop "Commit first"
-[ "$(cat build/result-*.txt | grep -c PASS)" = "$count" ] || stop "Run tools/test-all.sh first: not every version passed"
-[ -z "$(find src versions/*/gradle.properties *.kts -newer build/result-c.txt -type f | head -n 1)" ] || stop "The source changed after the tests"
+results=build/result-all.txt
+[ -f "$results" ] && [ "$(wc -l < "$results")" -eq "$count" ] || stop "Run tools/test-all.sh first: incomplete results"
+for dir in versions/*; do
+    grep -Fxq "${dir##*/} PASS" "$results" || stop "Run tools/test-all.sh first: ${dir##*/} did not pass"
+done
+changed=$(find src versions/*/gradle.properties *.kts gradle.properties -newer "$results" -type f -print -quit)
+[ -z "$changed" ] || stop "The source changed after the tests: $changed"
 gh release view "v$version" > /dev/null 2>&1 && stop "v$version is already out"
 title="$(sed -n "s/^## \($version - .*\)/\1/p" CHANGELOG.md | tr -d '\r')"
 [ -n "$title" ] || stop "No '## $version - ...' in CHANGELOG.md"

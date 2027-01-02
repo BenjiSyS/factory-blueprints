@@ -20,7 +20,7 @@ import net.minecraft.world.phys.Vec3;
 final class Overlay {
     enum Status { MISSING, RIGHT, CHECK_DIRECTION, WRONG_DIRECTION, IN_THE_WAY, EMPTY }
 
-    static final int YELLOW = 0xFFD83D, GREEN = 0x4CE05A, RED = 0xFF2A2A, PURPLE = 0xB03CFF, BLUE = 0x58C8FF, GREY = 0xB0B0B0;
+    private static final int GREEN = 0x4CE05A, GREY = 0xB0B0B0;
     static final String[] SIDES = {"north", "east", "south", "west"};
     private static final double LABEL_SHOW = 6, LABEL_HIDE = 7.5;
     /** Ticks a new block may look wrong before it gets a frame, and how long the plain block of the right machine may. A slow server shows the machine late. */
@@ -49,7 +49,7 @@ final class Overlay {
         boolean hidden;
         /** Drawn as one of the last ones. */
         boolean last;
-        /** On another floor than the chosen one or not one of the chosen items, so not drawn. */
+        /** On another floor than the chosen one or one of the hidden items, so not drawn. */
         boolean faded;
         /** Level of the right machine standing here, 0 when there is none. */
         int level;
@@ -88,11 +88,37 @@ final class Overlay {
     int lastPercent;
     /** The only floor to show, from 0. -1 is all of them. */
     int floor = -1;
-    /** Names of the only items to show. Empty is everything. */
-    Set<String> only = new HashSet<>();
+    /** Names of the items not to show. */
+    Set<String> hide = new HashSet<>();
     /** Still compares, but draws nothing. */
     boolean hidden;
     private int ticks;
+    private int revision, counted = -1, countedFloor;
+    private Map<String, int[]> countedBag = Map.of();
+    private java.util.Set<String> countedHide = java.util.Set.of();
+    private List<ShoppingList.Line> shopping;
+
+    List<ShoppingList.Line> shopping(Map<String, int[]> bag, int only, java.util.Set<String> hiddenKinds) {
+        if (revision != counted || countedFloor != only || !countedHide.equals(hiddenKinds) || countedBag.size() != bag.size()
+                || bag.entrySet().stream().anyMatch(e -> !java.util.Arrays.equals(e.getValue(), countedBag.get(e.getKey())))) {
+            counted = revision;
+            countedFloor = only;
+            countedHide = java.util.Set.copyOf(hiddenKinds);
+            countedBag = bag;
+            shopping = ShoppingList.lines(print, this, bag, only, countedHide);
+        }
+        return shopping;
+    }
+
+    boolean decided(int only, java.util.Set<String> hiddenKinds, List<ShoppingList.Line> rows) {
+        // Unread cells might all be built. Open only when even that would leave a shortage.
+        int left = 0;
+        for (ShoppingList.Line row : rows) left += row.left();
+        if (left == 0) return true;
+        for (Spot s : spots) if (s.type != null && s.status == null && (only < 0 || s.cell.floor() == only)
+                && !hiddenKinds.contains(s.cell.name()) && --left == 0) return false;
+        return true;
+    }
     /** What the spots looked like together when they were all looked at last. */
     private String looks = "";
     private List<Left> left = List.of();
@@ -132,7 +158,7 @@ final class Overlay {
         ticks++;
         countLeft();
         boolean last = !left.isEmpty();
-        String together = last + "/" + hidden + "/" + floor + "/" + only;
+        String together = last + "/" + hidden + "/" + floor + "/" + hide;
         boolean all = spots.size() < MANY || !together.equals(looks);
         looks = together;
         for (int i = 0; i < spots.size(); i++) {
@@ -140,7 +166,13 @@ final class Overlay {
             BlockPos at = s.at;
             double distance = eye.distanceToSqr(at.getX() + 0.5, at.getY() + 0.5, at.getZ() + 0.5);
             if (!all && s.status != null && distance > NEAR * NEAR && (i + ticks) % STEPS != 0) continue;
-            if (!preview && !level.hasChunkAt(at)) continue;
+            if (!preview && !level.hasChunkAt(at)) {
+                if (faded(s) && !s.faded) {
+                    s.faded = true;
+                    clear(s);
+                }
+                continue;
+            }
             BlockState state = level.getBlockState(at);
             PackMap.Machine m = state.isAir() ? null : pack.at(state);
             boolean other = state != s.here;
@@ -157,6 +189,7 @@ final class Overlay {
             if (now != s.status || now == Status.IN_THE_WAY && other || hidden != s.hidden || have != s.level || last != s.last && (now == Status.MISSING || now == Status.WRONG_DIRECTION || now == Status.IN_THE_WAY) || faded != s.faded) {
                 s.last = last;
                 s.faded = faded;
+                if (s.level != have) revision++;
                 s.level = have;
                 s.status = now;
                 s.hidden = hidden;
@@ -196,7 +229,7 @@ final class Overlay {
         return switch (s.type) { case "seller", "booster", "lift", "dropper", "splitter", PackMap.GLASS -> false; default -> true; };
     }
 
-    private boolean faded(Spot s) { return floor >= 0 && floor < print.floors() && s.cell.floor() != floor || !only.isEmpty() && !only.contains(s.cell.name()); }
+    private boolean faded(Spot s) { return floor >= 0 && floor < print.floors() && s.cell.floor() != floor || !hide.isEmpty() && hide.contains(s.cell.name()); }
 
     private void draw(Spot s) {
         if (hidden || s.faded) return;
@@ -210,8 +243,8 @@ final class Overlay {
             top = Math.max(0.55f, pack.height(s.type, s.cell.mk()));
             if (s.status == Status.MISSING) {
                 BlockState ghost = pack.show(s.type, s.cell.mk(), s.dir);
-                s.ghost = new Ghosts.Ghost(ghost == null ? glass("yellow") : ghost, s.at, s.last ? Ghosts.RED : Ghosts.BLUE, pack.big(s.cell) ? new Ghosts.Thing(s.cell.name(), s.dir) : null);
-                if (s.last) s.frame = new Ghosts.Frame(s.at.offset(s.corner), s.wide, s.deep, top, RED, true);
+                s.ghost = new Ghosts.Ghost(ghost == null ? glass("yellow") : ghost, s.at, s.last ? Ghosts.last() : Ghosts.normal(), pack.big(s.cell) ? new Ghosts.Thing(s.cell.name(), s.dir) : null);
+                if (s.last) s.frame = new Ghosts.Frame(s.at.offset(s.corner), s.wide, s.deep, top, Tint.LAST.now(), true);
             }
         }
         if (s.status == Status.WRONG_DIRECTION || s.status == Status.IN_THE_WAY) {
@@ -250,9 +283,9 @@ final class Overlay {
     }
 
     private static int color(Spot s) {
-        if (s.last && s.status == Status.MISSING) return RED;
+        if (s.last && s.status == Status.MISSING) return Tint.LAST.now();
         return switch (s.status) {
-            case RIGHT -> GREEN; case WRONG_DIRECTION -> RED; case IN_THE_WAY -> PURPLE; case CHECK_DIRECTION -> BLUE; default -> YELLOW;
+            case RIGHT -> GREEN; case WRONG_DIRECTION -> Tint.TURN.now(); case IN_THE_WAY -> Tint.WRONG.now(); case CHECK_DIRECTION -> Tint.CHECK.now(); default -> Tint.ARROW.now();
         };
     }
 

@@ -10,7 +10,7 @@ job = win32job.CreateJobObject(None, '')
 info = win32job.QueryInformationJobObject(job, win32job.JobObjectExtendedLimitInformation)
 info['BasicLimitInformation']['LimitFlags'] = win32job.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
 win32job.SetInformationJobObject(job, win32job.JobObjectExtendedLimitInformation, info)
-p, t, _, _ = win32process.CreateProcess(None, command, None, None, True, win32con.CREATE_SUSPENDED | win32con.CREATE_NO_WINDOW, None, None, si)
+p, t, _, _ = win32process.CreateProcess(None, command, None, None, True, win32process.BELOW_NORMAL_PRIORITY_CLASS | win32con.CREATE_SUSPENDED | win32con.CREATE_NO_WINDOW, None, None, si)
 win32job.AssignProcessToJobObject(job, p); win32process.ResumeThread(t)
 if win32event.WaitForSingleObject(p, seconds * 1000): sys.exit('timed out')
 sys.exit(win32process.GetExitCodeProcess(p))

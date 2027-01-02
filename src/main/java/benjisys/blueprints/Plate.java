@@ -16,6 +16,9 @@ final class Plate extends AbstractButton {
     private final Runnable run;
     /** What a right click does. Null for most buttons. */
     Runnable back;
+    String icon;
+    int dot;
+    Boolean enabledState;
 
     Plate(String text, String look, int x, int y, int w, int h, Runnable run) {
         super(x, y, w, h, Component.literal(text));
@@ -62,7 +65,18 @@ final class Plate extends AbstractButton {
     private void paint(Draw d) {
         boolean on = isHovered() || isFocused();
         d.sprite(on && look.equals("button") ? "button_hover" : look, getX(), getY(), getWidth(), getHeight());
-        String s = getMessage().getString();
+        if (icon != null) {
+            d.sprite(icon, getX() + (getWidth() - 12) / 2, getY() + (getHeight() - 12) / 2, 12, 12);
+            return;
+        }
+        String s = enabledState == null ? getMessage().getString() : enabledState ? "On" : "Off";
+        if (dot != 0) {
+            int x = getX() + (getWidth() - d.font().width(s) - 13) / 2;
+            d.fill(x, getY() + (getHeight() - 10) / 2, 10, 10, 0xFF10151D);
+            d.fill(x + 1, getY() + (getHeight() - 8) / 2, 8, 8, dot);
+            d.text(s, x + 13, getY() + (getHeight() - 8) / 2, getWidth() - 13, on ? 0xFFF08A : 0xFFFFFF);
+            return;
+        }
         d.text(s, getX() + (getWidth() - d.font().width(s) + 1) / 2, getY() + (getHeight() - 8) / 2, getWidth(), on ? 0xFFF08A : 0xFFFFFF);
     }
 

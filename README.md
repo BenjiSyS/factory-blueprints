@@ -34,11 +34,14 @@ Works on 1.21.4 to 1.21.11, 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1.
 | F8 | Place the blueprint here |
 | F9 | Turn it |
 | F10 | Hide or show everything |
+| K | Shopping list on or off |
 | Up / Down | Show one floor of a tower at a time |
 
-All keys can be changed in Controls.
+Change any key with the cogwheel at the top right of the F7 menu, or in Controls.
 
 ## What the colours mean
+
+These are the normal colours. You can change them, see **Settings** below.
 
 - **See-through machine with a baby blue edge and an arrow:** still has to be placed. When it stands right, the edge and the arrow go away. Take it away and they come back.
 - **Purple box:** a wrong block is standing there.
@@ -47,17 +50,28 @@ All keys can be changed in Controls.
 
 ## The extras
 
-- **Shopping list.** What you need, what it costs and what you already carry. Click **Float** to keep it on your screen. It works before you place anything.
+- **Settings.** Click the cogwheel at the top right of the F7 menu. Pick every colour on a colour wheel or type its hex code, turn the glowing last ones on or off, set when they start, turn on easy place, and change the keys.
+
+  ![Picking a colour on the wheel](docs/colour.png)
+
+- **Shopping list.** What you need, what it costs and what you already carry. Click **Float** to keep it on your screen, and press **K** to turn it off and on. It works before you place anything.
+
+  In **Settings → Building**, two switches start on, even if you used an older version:
+
+  - **Show list when placing** opens the list if anything is missing. Moving or turning a blueprint leaves its list alone.
+  - **Hide list when you have everything** closes it about a second after you get the last item. It stays closed if you lose an item. Open a complete list yourself and it stays open.
+
+  Each placement remembers its list when you leave. Removing the placement closes its list. The count includes what you built and what you carry, not chests or hidden types. It uses matching conveyors first, then spare conveyors, fastest first.
 
   ![Shopping list with prices](docs/shopping-list.png)
 
-- **Show only.** In the list of a placed blueprint, click **Show only** next to one or more items. Everything else is hidden until you click **Show all**.
-- **Show last.** When only a few machines are left they glow through walls, with the distance to each one.
+- **Hide.** In the list of a placed blueprint, click **Hide** next to an item you do not want to see. Click it again to show it, or **Show all** for everything.
+- **Last ones.** When only a few machines are left they glow through walls, with the distance to each one.
 
   ![The last machines glow red, with a list in the corner](docs/show-last.png)
 
-- **Easy place.** Right click a see-through machine and the mod takes it from your inventory and places it. One click, one block. Any conveyor will do for a conveyor, and the fastest one you carry goes first. This is off until you turn it on in the menu. It is the only part that does something on the server for you, so check the server's rules before you use it.
-- **Towers.** Blueprints with more floors get a layer of glass under each floor to stand on.
+- **Easy place.** Right click a see-through machine and the mod takes it from your inventory and places it. One click, one block. Any conveyor will do for a conveyor, and the fastest one you carry goes first. This is off until you turn it on in the settings. It is the only part that does something on the server for you, so check the server's rules before you use it.
+- **Towers.** Blueprints with more floors get a layer of glass under each floor to stand on. Use **Up** and **Down** to see just one floor and its glass. Large towers draw nearby machines in full and limit the distance of the rest.
 
   ![A tower blueprint with four floors](docs/tower.png)
 
@@ -102,7 +116,7 @@ One source for 15 Minecraft versions, with [Stonecutter](https://stonecutter.kik
 | `Online` | Update check and reports, the only code that uses the internet |
 | `server/` | The first version of the program that takes the reports |
 
-**Test.** `tools/test.sh 26.3` plays the mod in a real client on a hidden desktop (Windows, Git Bash, Python with pywin32). `tools/test-all.sh` does every version. The tests need the FactoryMC resource pack and a few blueprint files. They are not in this repo: the pack belongs to FactoryMC. Point `FACTORYMC_FILES` at a folder that has `tools/server-pack.zip` and the `.json` files named in `BlueprintTest`. `BLUEPRINT_PART=online` tests only the update message and the reports, `BLUEPRINT_PART=wiki` the files of the wiki.
+**Test.** `tools/test.sh 26.3` plays the mod in a real client on a hidden desktop (Windows, Git Bash, Python with pywin32). `tools/test-all.sh` does every version. The tests need the FactoryMC resource pack and a few blueprint files. They are not in this repo: the pack belongs to FactoryMC. Point `FACTORYMC_FILES` at a folder that has `tools/server-pack.zip` and the `.json` files named in `BlueprintTest`. `BLUEPRINT_PART=size` checks `warp-core-129-full.json` and `warp-core-10-floors.json`, `BLUEPRINT_PART=settings` tests only the settings, `BLUEPRINT_PART=online` the update message and the reports, `BLUEPRINT_PART=wiki` the files of the wiki.
 
 **Things that took a while to find out**
 
@@ -119,4 +133,4 @@ One source for 15 Minecraft versions, with [Stonecutter](https://stonecutter.kik
 
 ## Licence
 
-[MIT](LICENSE). The window textures come from Kenney's [UI Pack - Pixel Adventure](https://kenney.nl/assets/ui-pack-pixel-adventure) (CC0).
+[MIT](LICENSE). The window textures come from Kenney's [UI Pack - Pixel Adventure](https://kenney.nl/assets/ui-pack-pixel-adventure), the cogwheel from [Game Icons](https://kenney.nl/assets/game-icons) (both CC0).
